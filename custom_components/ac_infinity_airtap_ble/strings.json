@@ -63,6 +63,30 @@
           "email": "The email you sign in to the AC Infinity app with.",
           "password": "Your AC Infinity password. Like the app, only the first 25 characters are used."
         }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to AC Infinity again",
+        "description": "AC Infinity didn't accept the saved login for {name}. Sign in again with the account it's added to in the AC Infinity app.",
+        "data": {
+          "email": "[%key:common::config_flow::data::email%]",
+          "password": "[%key:common::config_flow::data::password%]"
+        },
+        "data_description": {
+          "email": "The email you sign in to the AC Infinity app with.",
+          "password": "Your AC Infinity password. Like the app, only the first 25 characters are used."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the AC Infinity account",
+        "description": "Sign in with the account {name} is added to in the AC Infinity app. Use this after moving the vent to another account, or after removing it and adding it again in the app.",
+        "data": {
+          "email": "[%key:common::config_flow::data::email%]",
+          "password": "[%key:common::config_flow::data::password%]"
+        },
+        "data_description": {
+          "email": "The email you sign in to the AC Infinity app with.",
+          "password": "Your AC Infinity password. Like the app, only the first 25 characters are used."
+        }
       }
     },
     "error": {
@@ -76,7 +100,10 @@
     "abort": {
       "already_configured": "This vent is already set up.",
       "single_instance_allowed": "[%key:common::config_flow::abort::single_instance_allowed%]",
-      "no_devices_found": "[%key:common::config_flow::abort::no_devices_found%]"
+      "no_devices_found": "[%key:common::config_flow::abort::no_devices_found%]",
+      "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
+      "reconfigure_successful": "[%key:common::config_flow::abort::reconfigure_successful%]",
+      "bluetooth_entry": "This vent is set up over Bluetooth, so it has no AC Infinity login to change. Its Bluetooth address is what identifies it."
     }
   },
   "entity": {
@@ -185,6 +212,9 @@
     },
     "device_not_in_account": {
       "message": "Device {dev_id} is no longer on the AC Infinity account"
+    },
+    "invalid_auth": {
+      "message": "AC Infinity refused the saved login: {error}"
     },
     "refresh_connect_failed": {
       "message": "{name}: failed to connect to read settings: {error}"

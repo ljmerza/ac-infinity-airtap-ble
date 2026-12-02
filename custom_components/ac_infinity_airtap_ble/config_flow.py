@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from ac_infinity_ble.const import MANUFACTURER_ID
@@ -12,7 +13,7 @@ from homeassistant.components.bluetooth import (
     async_ble_device_from_address,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlowResult
 from homeassistant.const import CONF_ADDRESS, CONF_EMAIL, CONF_PASSWORD, CONF_SERVICE_DATA
 from homeassistant.helpers.selector import (
     TextSelector,
@@ -40,6 +41,15 @@ else:
     import voluptuous as vol
 
 _LOGGER = logging.getLogger(__name__)
+
+LOGIN_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_EMAIL): TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL)),
+        vol.Required(CONF_PASSWORD): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        ),
+    }
+)
 
 
 def parse_manufacturer_data(data: bytes) -> DeviceInfoEx:
@@ -449,3 +459,96 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=data_schema,
             errors=errors,
         )
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """AC Infinity refused a Wi-Fi vent's saved login."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the AC Infinity login again."""
+        return await self._async_step_entry_login(
+            "reauth_confirm", self._get_reauth_entry(), user_input
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the AC Infinity account a Wi-Fi vent is on.
+
+        For a vent moved to another account, or removed and added again in the app,
+        which gives it a new device id. A Bluetooth vent has nothing to change: its
+        address is what identifies it.
+        """
+        return await self._async_step_entry_login(
+            "reconfigure", self._get_reconfigure_entry(), user_input
+        )
+
+    async def _async_step_entry_login(
+        self, step_id: str, entry: ConfigEntry, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        """Check a login can see this entry's vent, then save it and reload."""
+        if CONF_CLOUD not in entry.data:
+            return self.async_abort(reason="bluetooth_entry")
+        cloud: dict[str, Any] = entry.data[CONF_CLOUD]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            device, error = await self._find_entry_device(
+                entry, user_input[CONF_EMAIL], user_input[CONF_PASSWORD]
+            )
+            if device is not None:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={
+                        CONF_CLOUD: {
+                            CONF_EMAIL: user_input[CONF_EMAIL],
+                            CONF_PASSWORD: user_input[CONF_PASSWORD],
+                            CONF_DEV_ID: str(device["devId"]),
+                        }
+                    },
+                )
+            errors["base"] = error
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(
+                LOGIN_SCHEMA, {CONF_EMAIL: (user_input or cloud)[CONF_EMAIL]}
+            ),
+            errors=errors,
+            description_placeholders={"name": entry.title},
+        )
+
+    async def _find_entry_device(
+        self, entry: ConfigEntry, email: str, password: str
+    ) -> tuple[dict[str, Any] | None, str]:
+        """Log in and find an entry's vent, by its device id or its MAC address.
+
+        Returns (device, error key). The error key only matters when no device is found.
+        """
+        try:
+            devices = await AcInfinityCloud(self.hass, email, password).devices()
+        except CloudAuthError as err:
+            _LOGGER.warning("AC Infinity login refused: %s", err)
+            return None, "invalid_auth"
+        except CloudError as err:
+            _LOGGER.warning("Couldn't reach the AC Infinity cloud: %s", err)
+            return None, "cloud_unreachable"
+        dev_id = str(entry.data[CONF_CLOUD][CONF_DEV_ID])
+        wanted = mac_candidates(entry.data[CONF_ADDRESS], None)
+        for device in devices:
+            if str(device.get("devId")) == dev_id:
+                return device, ""
+        for device in devices:
+            if normalize_mac(device.get("devMacAddr", "")) in wanted:
+                return device, ""
+        _LOGGER.warning(
+            "No device on the AC Infinity account matches %s (device id %s, tried %s). "
+            "The account has: %s",
+            entry.data[CONF_ADDRESS],
+            dev_id,
+            sorted(wanted),
+            [(d.get("devName"), d.get("devType"), d.get("devMacAddr")) for d in devices],
+        )
+        return None, "not_in_account"

@@ -14,6 +14,7 @@ from homeassistant.components.bluetooth.passive_update_coordinator import \
     PassiveBluetoothDataUpdateCoordinator
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -22,6 +23,7 @@ from .cloud import (
     PENDING_SECONDS,
     POLL_INTERVAL,
     AcInfinityCloud,
+    CloudAuthError,
     CloudError,
     record_params,
 )
@@ -185,6 +187,12 @@ class AirtapCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         try:
             devices = await self.cloud.devices()
+        except CloudAuthError as err:
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN,
+                translation_key="invalid_auth",
+                translation_placeholders={"error": str(err)},
+            ) from err
         except CloudError as err:
             raise UpdateFailed(
                 translation_domain=DOMAIN,
