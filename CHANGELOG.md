@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- When AC Infinity refuses a Wi-Fi AirTap's saved login, Home Assistant now asks you to
+  sign in again instead of retrying forever. **Reconfigure** moves a Wi-Fi AirTap to
+  another AC Infinity account, or picks it up again after it was removed and added back
+  in the app.
+- A repair shows when a Wi-Fi AirTap is no longer on its AC Infinity account.
+- Bluetooth AirTap controls go unavailable along with the sensors when no adapter or
+  proxy that can connect hears the vent, since a command can't reach it then. The log
+  says when the vent drops off and when it's back.
+- Settings are in the device page's configuration section, Refresh Settings is under
+  diagnostics, and Temperature Calibration starts disabled on newly added vents. Entity
+  IDs and names don't change.
+- Entity names, icons and errors come from translations, and setup fields have
+  descriptions.
+- Removing or reloading a vent's entry now unloads it properly and drops any open
+  Bluetooth connection.
+- The integration declares the Platinum tier of Home Assistant's integration quality
+  scale, with tests and strict typing to back it.
+
 ## 2.3.2
 
 - Fix setup failing with "Config flow could not be loaded: Handler ConfigFlow doesn't
