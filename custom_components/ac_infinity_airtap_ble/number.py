@@ -6,25 +6,22 @@ from dataclasses import dataclass
 from homeassistant.components.number import (NumberDeviceClass, NumberEntity,
                                              NumberEntityDescription, NumberMode,
                                              RestoreNumber)
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.entity import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import slugify
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .cloud import (ID_AI_THRESHOLD, ID_CALIBRATION, ID_COOL_TRIGGER, ID_HEAT_TRIGGER,
-                    AirtapCloudCoordinator)
-from .cloud_entity import CloudEntity
-from .const import DEVICE_MODEL, DOMAIN, MANUFACTURER
-from .coordinator import (ACInfinityDataUpdateCoordinator,
-                          ActiveBluetoothCoordinatorEntity)
+from .cloud import ID_AI_THRESHOLD, ID_CALIBRATION, ID_COOL_TRIGGER, ID_HEAT_TRIGGER
+from .coordinator import ACInfinityDataUpdateCoordinator, AirtapCloudCoordinator
 from .device import (AUTO_TRIGGER_RANGE_C, AUTO_TRIGGER_RANGE_F,
                      CALIBRATION_RANGE_C, CALIBRATION_RANGE_F, OFF_SPEED_RANGE,
                      TRANSITION_RANGE_C, TRANSITION_RANGE_F, ACInfinityDevice,
                      c_delta_to_f, c_to_f, f_delta_to_c, f_to_c)
-from .models import ACInfinityCloudData, ACInfinityData
+from .entity import ACInfinityEntity, CloudEntity
+from .models import ACInfinityCloudData, ACInfinityConfigEntry
+
+# The vent queues its own commands (see ACInfinityDevice._command_turn), and each cloud
+# write is a single request.
+PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -32,8 +29,11 @@ class CloudNumberDescription(NumberEntityDescription):
     """A setting of a type 48 vent in the AC Infinity cloud, shown in °F.
 
     read returns the °F value; write sends a °F value (with its °C twin) back.
+    unique_key is the slug of the name the entity had before translations, which the
+    unique ID still uses.
     """
 
+    unique_key: str
     read: Callable[[AirtapCloudCoordinator], float | None]
     write: Callable[[AirtapCloudCoordinator, int], Awaitable[None]]
 
@@ -47,14 +47,16 @@ def _cool_heat_c(value_f: int) -> int:
 # Temp AI threshold 2-6 °F / 1-3 °C, calibration ±20 °F stored as °C with °F = 2 x °C.
 CLOUD_NUMBERS = (
     CloudNumberDescription(
-        key="targetTempF", name="Cool Trigger", device_class=NumberDeviceClass.TEMPERATURE,
+        key="targetTempF", unique_key="cool_trigger", translation_key="cool_trigger",
+        device_class=NumberDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
         native_min_value=60, native_max_value=88, native_step=1, mode=NumberMode.BOX,
         read=lambda c: c.mode_value("targetTempF"),
         write=lambda c, f: c.set_control(ID_COOL_TRIGGER, targetTempF=f, targetTemp=_cool_heat_c(f)),
     ),
     CloudNumberDescription(
-        key="waterTempHighValueF", name="Heat Trigger", device_class=NumberDeviceClass.TEMPERATURE,
+        key="waterTempHighValueF", unique_key="heat_trigger", translation_key="heat_trigger",
+        device_class=NumberDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
         native_min_value=60, native_max_value=88, native_step=1, mode=NumberMode.BOX,
         read=lambda c: c.mode_value("waterTempHighValueF"),
@@ -63,14 +65,17 @@ CLOUD_NUMBERS = (
         ),
     ),
     CloudNumberDescription(
-        key="devLtf", name="Temp AI Threshold", icon="mdi:thermometer-lines",
+        key="devLtf", unique_key="temp_ai_threshold", translation_key="temp_ai_threshold",
+        entity_category=EntityCategory.CONFIG,
         native_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
         native_min_value=2, native_max_value=6, native_step=1, mode=NumberMode.SLIDER,
         read=lambda c: c.mode_value("devLtf"),
         write=lambda c, f: c.set_control(ID_AI_THRESHOLD, devLtf=f, devLt=max(1, min(3, round(f / 2)))),
     ),
     CloudNumberDescription(
-        key="devCth", name="Temperature Calibration", icon="mdi:thermometer-plus",
+        key="devCth", unique_key="temperature_calibration",
+        translation_key="cloud_temperature_calibration",
+        entity_category=EntityCategory.CONFIG, entity_registry_enabled_default=False,
         native_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
         native_min_value=-20, native_max_value=20, native_step=2, mode=NumberMode.BOX,
         read=lambda c: c.settings.get("devCth"),
@@ -85,7 +90,7 @@ class CloudNumber(CloudEntity, NumberEntity):
     entity_description: CloudNumberDescription
 
     def __init__(self, data: ACInfinityCloudData, description: CloudNumberDescription) -> None:
-        super().__init__(data, description.name)
+        super().__init__(data, description.unique_key)
         self.entity_description = description
 
     @property
@@ -111,8 +116,9 @@ class TemperatureNumberDescription(NumberEntityDescription):
 TEMPERATURE_NUMBERS = (
     TemperatureNumberDescription(
         key="temperature_calibration",
-        name="Temperature Calibration",
-        icon="mdi:thermometer-check",
+        translation_key="temperature_calibration",
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=False,
         field="calibration",
         range_f=CALIBRATION_RANGE_F,
         range_c=CALIBRATION_RANGE_C,
@@ -122,8 +128,8 @@ TEMPERATURE_NUMBERS = (
     ),
     TemperatureNumberDescription(
         key="auto_transition",
-        name="Auto Transition",
-        icon="mdi:stairs-up",
+        translation_key="auto_transition",
+        entity_category=EntityCategory.CONFIG,
         field="transition",
         range_f=TRANSITION_RANGE_F,
         range_c=TRANSITION_RANGE_C,
@@ -133,8 +139,8 @@ TEMPERATURE_NUMBERS = (
     ),
     TemperatureNumberDescription(
         key="auto_high_temperature",
-        name="Auto High Temperature",
-        icon="mdi:thermometer-chevron-up",
+        translation_key="auto_high_temperature",
+        entity_category=EntityCategory.CONFIG,
         field="auto_high",
         range_f=AUTO_TRIGGER_RANGE_F,
         range_c=AUTO_TRIGGER_RANGE_C,
@@ -144,8 +150,8 @@ TEMPERATURE_NUMBERS = (
     ),
     TemperatureNumberDescription(
         key="auto_low_temperature",
-        name="Auto Low Temperature",
-        icon="mdi:thermometer-chevron-down",
+        translation_key="auto_low_temperature",
+        entity_category=EntityCategory.CONFIG,
         field="auto_low",
         range_f=AUTO_TRIGGER_RANGE_F,
         range_c=AUTO_TRIGGER_RANGE_C,
@@ -158,10 +164,10 @@ TEMPERATURE_NUMBERS = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    entry: ACInfinityConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    data: ACInfinityData | ACInfinityCloudData = hass.data[DOMAIN][entry.entry_id]
+    data = entry.runtime_data
     if isinstance(data, ACInfinityCloudData):
         # Only what the cloud reports for this vent.
         async_add_entities(
@@ -178,30 +184,18 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class ACInfinityNumber(
-    ActiveBluetoothCoordinatorEntity[ACInfinityDataUpdateCoordinator], RestoreNumber
-):
-    _attr_has_entity_name = True
+class ACInfinityNumber(ACInfinityEntity, RestoreNumber):
     _attr_mode = NumberMode.BOX
     _attr_native_step = 1
+    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
         self,
         coordinator: ACInfinityDataUpdateCoordinator,
         device: ACInfinityDevice,
-        name: str,
+        key: str,
     ) -> None:
-        super().__init__(coordinator)
-        self._device = device
-        self._attr_name = name
-        self._attr_unique_id = f"{self._device.address}_{slugify(name)}"
-        self._attr_device_info = DeviceInfo(
-            name=device.name,
-            model=DEVICE_MODEL[device.state.type],
-            manufacturer=MANUFACTURER,
-            sw_version=str(device.state.version),
-            connections={(dr.CONNECTION_BLUETOOTH, device.address)},
-        )
+        super().__init__(coordinator, device, key)
         self._update_attrs()
 
     async def async_added_to_hass(self) -> None:
@@ -234,14 +228,14 @@ class ACInfinityNumber(
 class ACInfinityOffSpeed(ACInfinityNumber):
     """The speed the vent runs at in off mode (cmd-3 setting key 0x11)."""
 
-    _attr_icon = "mdi:fan-minus"
+    _attr_translation_key = "off_speed"
     _attr_native_min_value = OFF_SPEED_RANGE[0]
     _attr_native_max_value = OFF_SPEED_RANGE[1]
 
     def __init__(
         self, coordinator: ACInfinityDataUpdateCoordinator, device: ACInfinityDevice
     ) -> None:
-        super().__init__(coordinator, device, "Off Speed")
+        super().__init__(coordinator, device, "off_speed")
 
     @callback
     def _restore(self, value: int, unit: str | None) -> None:
@@ -267,7 +261,7 @@ class ACInfinityTemperatureNumber(ACInfinityNumber):
         description: TemperatureNumberDescription,
     ) -> None:
         self.entity_description = description
-        super().__init__(coordinator, device, description.name)
+        super().__init__(coordinator, device, description.key)
 
     @property
     def _celsius(self) -> bool:

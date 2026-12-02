@@ -8,6 +8,9 @@
         "title": "Choose a vent",
         "data": {
           "address": "Vent"
+        },
+        "data_description": {
+          "address": "The AirTap to set up, with its Bluetooth address."
         }
       },
       "manual": {
@@ -15,6 +18,9 @@
         "description": "No AirTap is advertising right now, so enter its Bluetooth MAC address.",
         "data": {
           "address": "MAC address"
+        },
+        "data_description": {
+          "address": "The vent's Bluetooth MAC address, like A4:C1:38:41:4C:80."
         }
       },
       "no_devices": {
@@ -31,12 +37,19 @@
         "data": {
           "email": "[%key:common::config_flow::data::email%]",
           "password": "[%key:common::config_flow::data::password%]"
+        },
+        "data_description": {
+          "email": "The email you sign in to the AC Infinity app with.",
+          "password": "Your AC Infinity password. Like the app, only the first 25 characters are used."
         }
       },
       "cloud_pick": {
         "title": "Choose a vent",
         "data": {
           "dev_id": "Vent"
+        },
+        "data_description": {
+          "dev_id": "The Wi-Fi AirTap on your account to add."
         }
       },
       "cloud": {
@@ -45,6 +58,10 @@
         "data": {
           "email": "[%key:common::config_flow::data::email%]",
           "password": "[%key:common::config_flow::data::password%]"
+        },
+        "data_description": {
+          "email": "The email you sign in to the AC Infinity app with.",
+          "password": "Your AC Infinity password. Like the app, only the first 25 characters are used."
         }
       }
     },
@@ -60,6 +77,126 @@
       "already_configured": "This vent is already set up.",
       "single_instance_allowed": "[%key:common::config_flow::abort::single_instance_allowed%]",
       "no_devices_found": "[%key:common::config_flow::abort::no_devices_found%]"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "vent": {
+        "name": "Vent"
+      }
+    },
+    "button": {
+      "refresh_settings": {
+        "name": "Refresh Settings"
+      }
+    },
+    "cover": {
+      "vent_louvers": {
+        "name": "Vent Louvers"
+      }
+    },
+    "number": {
+      "auto_high_temperature": {
+        "name": "Auto High Temperature"
+      },
+      "auto_low_temperature": {
+        "name": "Auto Low Temperature"
+      },
+      "auto_transition": {
+        "name": "Auto Transition"
+      },
+      "cloud_temperature_calibration": {
+        "name": "[%key:component::ac_infinity_airtap_ble::entity::number::temperature_calibration::name%]"
+      },
+      "cool_trigger": {
+        "name": "Cool Trigger"
+      },
+      "heat_trigger": {
+        "name": "Heat Trigger"
+      },
+      "off_speed": {
+        "name": "Off Speed"
+      },
+      "temp_ai_threshold": {
+        "name": "Temp AI Threshold"
+      },
+      "temperature_calibration": {
+        "name": "Temperature Calibration"
+      }
+    },
+    "select": {
+      "display_brightness": {
+        "name": "Display Brightness"
+      },
+      "mode": {
+        "name": "Mode"
+      },
+      "temperature_unit": {
+        "name": "Temperature Unit"
+      },
+      "vent_behavior": {
+        "name": "Vent Behavior"
+      }
+    },
+    "sensor": {
+      "ai_status": {
+        "name": "AI Status",
+        "state": {
+          "cooling": "Cooling",
+          "detecting": "Detecting",
+          "heating": "Heating",
+          "idle": "Idle"
+        }
+      },
+      "current_speed": {
+        "name": "Current Speed"
+      }
+    },
+    "switch": {
+      "auto_high_trigger": {
+        "name": "Auto High Trigger"
+      },
+      "auto_low_trigger": {
+        "name": "Auto Low Trigger"
+      },
+      "child_lock": {
+        "name": "Child Lock"
+      },
+      "display": {
+        "name": "Display"
+      },
+      "touch_sound": {
+        "name": "Touch Sound"
+      }
+    }
+  },
+  "exceptions": {
+    "cloud_command_failed": {
+      "message": "{name}: {error}"
+    },
+    "cloud_update_failed": {
+      "message": "Couldn't reach the AC Infinity cloud: {error}"
+    },
+    "command_failed": {
+      "message": "{name}: failed to send BLE command (device unreachable?): {error}"
+    },
+    "device_not_found": {
+      "message": "Could not find AC Infinity device with address {address}"
+    },
+    "device_not_in_account": {
+      "message": "Device {dev_id} is no longer on the AC Infinity account"
+    },
+    "refresh_connect_failed": {
+      "message": "{name}: failed to connect to read settings: {error}"
+    },
+    "refresh_read_failed": {
+      "message": "{name}: failed to read settings"
+    }
+  },
+  "issues": {
+    "device_not_in_account": {
+      "title": "{name} is missing from your AC Infinity account",
+      "description": "Home Assistant can't find {name} on the AC Infinity account it was set up with, so it can't read or control the vent. Check the vent is still in the AC Infinity app. If you removed it and added it again, or moved it to another account, open the vent under **Settings** > **Devices & services** and choose **Reconfigure** to sign in again."
     }
   }
 }

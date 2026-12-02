@@ -1,0 +1,65 @@
+{
+  "entity": {
+    "button": {
+      "refresh_settings": {
+        "default": "mdi:refresh"
+      }
+    },
+    "number": {
+      "auto_high_temperature": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "auto_low_temperature": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "auto_transition": {
+        "default": "mdi:stairs-up"
+      },
+      "cloud_temperature_calibration": {
+        "default": "mdi:thermometer-plus"
+      },
+      "off_speed": {
+        "default": "mdi:fan-minus"
+      },
+      "temp_ai_threshold": {
+        "default": "mdi:thermometer-lines"
+      },
+      "temperature_calibration": {
+        "default": "mdi:thermometer-check"
+      }
+    },
+    "select": {
+      "display_brightness": {
+        "default": "mdi:brightness-6"
+      },
+      "temperature_unit": {
+        "default": "mdi:temperature-fahrenheit"
+      }
+    },
+    "sensor": {
+      "ai_status": {
+        "default": "mdi:robot"
+      },
+      "current_speed": {
+        "default": "mdi:fan"
+      }
+    },
+    "switch": {
+      "auto_high_trigger": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "auto_low_trigger": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "child_lock": {
+        "default": "mdi:lock"
+      },
+      "display": {
+        "default": "mdi:monitor"
+      },
+      "touch_sound": {
+        "default": "mdi:volume-high"
+      }
+    }
+  }
+}

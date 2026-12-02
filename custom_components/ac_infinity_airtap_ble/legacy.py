@@ -19,6 +19,7 @@ instead of gaining ``_2`` suffixes.
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, CONF_SERVICE_DATA
@@ -50,7 +51,9 @@ def async_find_legacy_entry(hass: HomeAssistant, address: str) -> ConfigEntry | 
     return None
 
 
-async def async_adopt_legacy_entry(hass: HomeAssistant, entry: ConfigEntry) -> dict:
+async def async_adopt_legacy_entry(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> dict[str, Any]:
     """Remove a legacy entry and return the data to recreate it under the new domain.
 
     Returns the entry's ``data`` so the caller can hand it straight to

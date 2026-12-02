@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ac_infinity_ble.const import MANUFACTURER_ID
-import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.components.bluetooth import (
@@ -13,8 +12,8 @@ from homeassistant.components.bluetooth import (
     async_ble_device_from_address,
     async_discovered_service_info,
 )
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_ADDRESS, CONF_EMAIL, CONF_PASSWORD, CONF_SERVICE_DATA
-from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
@@ -32,6 +31,13 @@ from .cloud import (
 from .const import BLEAK_EXCEPTIONS, CONF_CLOUD, CONF_DEV_ID, DOMAIN, TYPE_AIRTAP_AI
 from .device import ACInfinityDevice, DeviceInfoEx
 from .legacy import async_adopt_legacy_entry, async_find_legacy_entry
+
+if TYPE_CHECKING:
+    # Home Assistant 2026.10 swapped voluptuous for probatio and installs it under the
+    # voluptuous name, so check against what the flow manager is typed with.
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,7 +64,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle the bluetooth discovery step."""
         await self.async_set_unique_id(discovery_info.address)
         self._abort_if_unique_id_configured()
@@ -80,7 +86,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle the user step to pick discovered device."""
         errors: dict[str, str] = {}
 
@@ -188,6 +194,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> tuple[dict[str, Any] | None, str | None]:
         """Log in and find the vent being set up. Returns (device, error key)."""
         target = self._cloud_target
+        assert target is not None
         try:
             devices = await AcInfinityCloud(self.hass, email, password).devices()
         except CloudAuthError as err:
@@ -211,7 +218,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_cloud(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Set up a type 48 vent through the AC Infinity cloud."""
         errors: dict[str, str] = {}
         login = user_input
@@ -223,6 +230,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             device, error = await self._find_in_account(login[CONF_EMAIL], login[CONF_PASSWORD])
             if device is not None:
                 target = self._cloud_target
+                assert target is not None
                 info = parse_manufacturer_data(
                     target.advertisement.manufacturer_data[MANUFACTURER_ID]
                 )
@@ -239,7 +247,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     },
                 )
             # A saved login that doesn't find this vent just falls through to the form.
-            if user_input is not None:
+            if user_input is not None and error is not None:
                 errors["base"] = error
 
         data_schema = vol.Schema(
@@ -256,7 +264,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_no_devices(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Nothing heard over Bluetooth: sign in to AC Infinity, or enter a MAC address.
 
         Home Assistant only shows a step that has an async_step_ method of the same name.
@@ -267,7 +275,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_cloud_account(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Add a Wi-Fi AirTap from the AC Infinity account, without Bluetooth.
 
         For when Home Assistant doesn't hear the vent: the cloud is all it needs.
@@ -287,7 +295,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     return await self._create_account_entry(next(iter(airtaps.values())))
                 return await self.async_step_cloud_pick()
             # A saved login that finds nothing just falls through to the form.
-            if user_input is not None:
+            if user_input is not None and error is not None:
                 errors["base"] = error
 
         data_schema = vol.Schema(
@@ -306,7 +314,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_cloud_pick(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Pick which Wi-Fi AirTap on the account to add."""
         if user_input is not None:
             return await self._create_account_entry(self._cloud_choices[user_input[CONF_DEV_ID]])
@@ -350,7 +358,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return {}, "no_airtaps"
         return airtaps, None
 
-    async def _create_account_entry(self, device: dict[str, Any]) -> FlowResult:
+    async def _create_account_entry(self, device: dict[str, Any]) -> ConfigFlowResult:
         """Create the entry for a Wi-Fi AirTap picked from the account.
 
         Keyed by its Bluetooth address (the account's MAC + 2), like an entry set up from
@@ -380,7 +388,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_manual(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Add a device by BLE MAC address without relying on a 2306 advert."""
         errors: dict[str, str] = {}
 

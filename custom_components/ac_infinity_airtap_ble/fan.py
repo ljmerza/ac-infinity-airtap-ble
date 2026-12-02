@@ -4,25 +4,22 @@ import math
 from typing import Any
 
 from homeassistant.components.fan import FanEntity, FanEntityFeature
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.entity import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.util import slugify
-from homeassistant.util.percentage import (int_states_in_range,
-                                           percentage_to_ranged_value,
+from homeassistant.util.percentage import (percentage_to_ranged_value,
                                            ranged_value_to_percentage)
+from homeassistant.util.scaling import int_states_in_range
 
 from .cloud import ID_POWER, ID_SPEED, MODE_NAMES
-from .cloud_entity import CloudEntity
-from .const import DEVICE_MODEL, DOMAIN, MANUFACTURER
-from .coordinator import (ACInfinityDataUpdateCoordinator,
-                          ActiveBluetoothCoordinatorEntity)
+from .coordinator import ACInfinityDataUpdateCoordinator
 from .device import ACInfinityDevice
-from .models import ACInfinityCloudData, ACInfinityData
+from .entity import ACInfinityEntity, CloudEntity
+from .models import ACInfinityCloudData, ACInfinityConfigEntry
+
+# The vent queues its own commands (see ACInfinityDevice._command_turn).
+PARALLEL_UPDATES = 0
 
 SPEED_RANGE = (1, 10)
 PRESET_AUTO = "Auto"
@@ -30,20 +27,17 @@ PRESET_AUTO = "Auto"
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    entry: ACInfinityConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    data: ACInfinityData | ACInfinityCloudData = hass.data[DOMAIN][entry.entry_id]
+    data = entry.runtime_data
     if isinstance(data, ACInfinityCloudData):
-        async_add_entities([AirtapCloudFan(data, "Fan")])
+        async_add_entities([AirtapCloudFan(data, "fan")])
         return
-    async_add_entities([ACInfinityFan(data.coordinator, data.device, "Fan")])
+    async_add_entities([ACInfinityFan(data.coordinator, data.device, "fan")])
 
 
-class ACInfinityFan(
-    ActiveBluetoothCoordinatorEntity[ACInfinityDataUpdateCoordinator], FanEntity, RestoreEntity
-):
-    _attr_has_entity_name = True
+class ACInfinityFan(ACInfinityEntity, FanEntity, RestoreEntity):
     _attr_speed_count = int_states_in_range(SPEED_RANGE)
     _attr_supported_features = (
         FanEntityFeature.SET_SPEED
@@ -57,21 +51,12 @@ class ACInfinityFan(
         self,
         coordinator: ACInfinityDataUpdateCoordinator,
         device: ACInfinityDevice,
-        name: str,
+        key: str,
     ) -> None:
-        super().__init__(coordinator)
-        self._device = device
+        super().__init__(coordinator, device, key)
         # Primary entity: name=None inherits the device name, so entity_id is
         # fan.<device> with no "_fan" suffix. unique_id still derives from "Fan".
         self._attr_name = None
-        self._attr_unique_id = f"{self._device.address}_{slugify(name)}"
-        self._attr_device_info = DeviceInfo(
-            name=device.name,
-            model=DEVICE_MODEL[device.state.type],
-            manufacturer=MANUFACTURER,
-            sw_version=str(device.state.version),
-            connections={(dr.CONNECTION_BLUETOOTH, device.address)},
-        )
 
     async def async_added_to_hass(self) -> None:
         """Restore the commanded state; nothing reads it back from the vent."""
@@ -159,7 +144,7 @@ class AirtapCloudFan(CloudEntity, FanEntity):
     def is_on(self) -> bool:
         power = self.coordinator.info.get("powerState")
         if power is not None:
-            return power == 1
+            return bool(power == 1)
         return bool(self.coordinator.info.get("speak"))
 
     @property
@@ -173,7 +158,7 @@ class AirtapCloudFan(CloudEntity, FanEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         mode = self.coordinator.info.get("curMode")
-        return {"mode": MODE_NAMES.get(mode, mode)}
+        return {"mode": MODE_NAMES.get(mode, mode) if isinstance(mode, int) else mode}
 
     async def async_set_percentage(self, percentage: int) -> None:
         if not percentage:

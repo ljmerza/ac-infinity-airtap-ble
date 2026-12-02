@@ -3,81 +3,67 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.const import STATE_OFF, STATE_ON, EntityCategory
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.entity import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.util import slugify
 
 from .cloud import ID_CHILD_LOCK, IDS_SETTINGS
-from .cloud_entity import CloudEntity
-from .const import DEVICE_MODEL, DOMAIN, MANUFACTURER
-from .coordinator import (ACInfinityDataUpdateCoordinator,
-                          ActiveBluetoothCoordinatorEntity)
+from .coordinator import ACInfinityDataUpdateCoordinator
 from .device import ACInfinityDevice
-from .models import ACInfinityCloudData, ACInfinityData
+from .entity import ACInfinityEntity, CloudEntity
+from .models import ACInfinityCloudData, ACInfinityConfigEntry
 
-# Device settings a type 48 vent keeps in the cloud: (name, field, ids, icon).
+# The vent queues its own commands (see ACInfinityDevice._command_turn), and each cloud
+# write is a single request.
+PARALLEL_UPDATES = 0
+
+# Device settings a type 48 vent keeps in the cloud: (key, field, ids).
 # The app shows Display only when the cloud reports hasBacklightSwitch.
 CLOUD_SWITCHES = (
-    ("Display", "backlightSwitch", list(IDS_SETTINGS), "mdi:monitor"),
-    ("Touch Sound", "keytoneSwitch", list(IDS_SETTINGS), "mdi:volume-high"),
-    ("Child Lock", "devCsm1", [ID_CHILD_LOCK], "mdi:lock"),
+    ("display", "backlightSwitch", list(IDS_SETTINGS)),
+    ("touch_sound", "keytoneSwitch", list(IDS_SETTINGS)),
+    ("child_lock", "devCsm1", [ID_CHILD_LOCK]),
 )
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    entry: ACInfinityConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    data: ACInfinityData | ACInfinityCloudData = hass.data[DOMAIN][entry.entry_id]
+    data = entry.runtime_data
     if isinstance(data, ACInfinityCloudData):
         settings = data.coordinator.settings
         async_add_entities(
-            CloudSwitch(data, name, field, ids, icon)
-            for name, field, ids, icon in CLOUD_SWITCHES
+            CloudSwitch(data, key, field, ids)
+            for key, field, ids in CLOUD_SWITCHES
             if settings.get(field) is not None
             and (field != "backlightSwitch" or settings.get("hasBacklightSwitch", 1))
         )
         return
     async_add_entities(
         [
-            ACInfinityDisplaySwitch(data.coordinator, data.device, "Display"),
-            ACInfinityAutoHighSwitch(data.coordinator, data.device, "Auto High Trigger"),
-            ACInfinityAutoLowSwitch(data.coordinator, data.device, "Auto Low Trigger"),
+            ACInfinityDisplaySwitch(data.coordinator, data.device, "display"),
+            ACInfinityAutoHighSwitch(data.coordinator, data.device, "auto_high_trigger"),
+            ACInfinityAutoLowSwitch(data.coordinator, data.device, "auto_low_trigger"),
         ]
     )
 
 
-class ACInfinityDisplaySwitch(
-    ActiveBluetoothCoordinatorEntity[ACInfinityDataUpdateCoordinator], SwitchEntity, RestoreEntity
-):
+class ACInfinityDisplaySwitch(ACInfinityEntity, SwitchEntity, RestoreEntity):
     """Toggle the AirTap's on-unit display (cmd-3 setting key 0x21)."""
 
-    _attr_has_entity_name = True
-    _attr_icon = "mdi:monitor"
+    _attr_translation_key = "display"
+    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
         self,
         coordinator: ACInfinityDataUpdateCoordinator,
         device: ACInfinityDevice,
-        name: str,
+        key: str,
     ) -> None:
-        super().__init__(coordinator)
-        self._device = device
-        self._attr_name = name
-        self._attr_unique_id = f"{self._device.address}_{slugify(name)}"
-        self._attr_device_info = DeviceInfo(
-            name=device.name,
-            model=DEVICE_MODEL[device.state.type],
-            manufacturer=MANUFACTURER,
-            sw_version=str(device.state.version),
-            connections={(dr.CONNECTION_BLUETOOTH, device.address)},
-        )
+        super().__init__(coordinator, device, key)
         self._update_attrs()
 
     async def async_added_to_hass(self) -> None:
@@ -127,7 +113,7 @@ class ACInfinityDisplaySwitch(
 class ACInfinityAutoHighSwitch(ACInfinityDisplaySwitch):
     """Enable the Auto high temperature trigger (key 0x13 byte[0] bit 0x08)."""
 
-    _attr_icon = "mdi:thermometer-chevron-up"
+    _attr_translation_key = "auto_high_trigger"
 
     @callback
     def _restore(self, is_on: bool) -> None:
@@ -150,7 +136,7 @@ class ACInfinityAutoHighSwitch(ACInfinityDisplaySwitch):
 class ACInfinityAutoLowSwitch(ACInfinityDisplaySwitch):
     """Enable the Auto low temperature trigger (key 0x13 byte[0] bit 0x04)."""
 
-    _attr_icon = "mdi:thermometer-chevron-down"
+    _attr_translation_key = "auto_low_trigger"
 
     @callback
     def _restore(self, is_on: bool) -> None:
@@ -173,12 +159,13 @@ class ACInfinityAutoLowSwitch(ACInfinityDisplaySwitch):
 class CloudSwitch(CloudEntity, SwitchEntity):
     """An on/off device setting of a type 48 vent, through the AC Infinity cloud."""
 
+    _attr_entity_category = EntityCategory.CONFIG
+
     def __init__(
-        self, data: ACInfinityCloudData, name: str, field: str, ids: list[int], icon: str
+        self, data: ACInfinityCloudData, key: str, field: str, ids: list[int]
     ) -> None:
-        super().__init__(data, name)
-        self._attr_name = name
-        self._attr_icon = icon
+        super().__init__(data, key)
+        self._attr_translation_key = key
         self._field = field
         self._ids = ids
 

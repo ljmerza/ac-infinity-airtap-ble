@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .cloud import AirtapCloudCoordinator
+from homeassistant.config_entries import ConfigEntry
+
+from .coordinator import ACInfinityDataUpdateCoordinator, AirtapCloudCoordinator
 from .device import ACInfinityDevice
-from .coordinator import ACInfinityDataUpdateCoordinator
 
 
 @dataclass
@@ -21,3 +22,6 @@ class ACInfinityCloudData:
     title: str
     address: str
     coordinator: AirtapCloudCoordinator
+
+
+type ACInfinityConfigEntry = ConfigEntry[ACInfinityData | ACInfinityCloudData]

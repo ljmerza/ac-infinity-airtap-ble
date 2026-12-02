@@ -3,32 +3,33 @@
 from __future__ import annotations
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .cloud_entity import CloudEntity
-from .const import DOMAIN
-from .models import ACInfinityCloudData
+from .entity import CloudEntity
+from .models import ACInfinityCloudData, ACInfinityConfigEntry
+
+# Read-only, and updated by the coordinator.
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    entry: ACInfinityConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    data = hass.data[DOMAIN][entry.entry_id]
+    data = entry.runtime_data
     if isinstance(data, ACInfinityCloudData):
-        async_add_entities([CloudVentOpen(data, "Vent")])
+        async_add_entities([CloudVentOpen(data, "vent")])
 
 
 class CloudVentOpen(CloudEntity, BinarySensorEntity):
     """Whether the vent's louvers are open (deviceInfo.isWindSteering, 0 = closed)."""
 
-    _attr_name = "Vent"
+    _attr_translation_key = "vent"
     _attr_device_class = BinarySensorDeviceClass.OPENING
 
     @property
     def is_on(self) -> bool | None:
         value = self.coordinator.info.get("isWindSteering")
-        return None if value is None else value != 0
+        return None if value is None else bool(value != 0)

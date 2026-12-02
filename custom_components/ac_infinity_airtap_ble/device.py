@@ -4,19 +4,21 @@ import asyncio
 import contextlib
 import dataclasses
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional, cast
 
 from ac_infinity_ble import ACInfinityController, DeviceInfo
 from ac_infinity_ble.const import CallbackType, MANUFACTURER_ID
 from ac_infinity_ble.protocol import parse_manufacturer_data
 from ac_infinity_ble.util import get_short
+from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
+from bleak.backends.service import BleakGATTServiceCollection
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import BLEAK_EXCEPTIONS
+from .const import BLEAK_EXCEPTIONS, DOMAIN
 
 WORK_TYPE_OFF = 1
 WORK_TYPE_ON = 2
@@ -68,7 +70,7 @@ class DeviceInfoEx(DeviceInfo):
 
     # Retained only so existing config entries (whose stored service_data may
     # include this key) still load; the AirTap booster fan has no auto config.
-    auto_mode: Optional[dict] = None
+    auto_mode: Optional[dict[str, Any]] = None
     # Commanded display state (key 0x21). None until first set -- the device's status
     # frames aren't decoded for type 48, so these stay optimistic.
     display_on: Optional[bool] = None        # byte[1]: backlightSwitch
@@ -114,20 +116,24 @@ def c_to_f(value: int) -> int:
 
 
 class ACInfinityDevice(ACInfinityController):
+    _state: DeviceInfoEx
+
     def __init__(
         self,
         ble_device: BLEDevice,
         state: DeviceInfoEx | None = None,
         advertisement_data: AdvertisementData | None = None,
-    ):
+    ) -> None:
         super().__init__(
             ble_device=ble_device,
             state=state,
             advertisement_data=advertisement_data,
         )
 
-        if self._state is DeviceInfo:
-            self._state = DeviceInfoEx(**self._state.__dict__)
+        # Built from an advertisement, the library's state lacks the fields added above.
+        library_state = cast(DeviceInfo, self._state)
+        if not isinstance(library_state, DeviceInfoEx):
+            self._state = DeviceInfoEx.create(library_state)
 
         self._command_lock = asyncio.Lock()
         self._commands_in_line = 0
@@ -159,7 +165,9 @@ class ACInfinityDevice(ACInfinityController):
                 self._state.level_on = info.fan
         self._fire_callbacks(CallbackType.ADVERTISEMENT)
 
-    def _notification_handler(self, sender, data: bytearray) -> None:
+    def _notification_handler(
+        self, sender: BleakGATTCharacteristic | int, data: bytearray
+    ) -> None:
         """Handle BLE notifications.
 
         Command replies still resolve their awaiting future (so update/turn
@@ -179,7 +187,7 @@ class ACInfinityDevice(ACInfinityController):
             return
         # Unsolicited status push: update environment readings only (never
         # work_type/fan, which this frame does not reliably carry here).
-        if self._parse_status_frame(data):
+        if self._parse_status_frame(bytes(data)):
             self._fire_callbacks(CallbackType.NOTIFICATION)
 
     def _parse_status_frame(self, data: bytes) -> bool:
@@ -255,10 +263,16 @@ class ACInfinityDevice(ACInfinityController):
                 await self._ensure_connected()
             except (*BLEAK_EXCEPTIONS, AssertionError) as err:
                 raise HomeAssistantError(
-                    f"{self.name}: failed to connect to read settings: {err!r}"
+                    translation_domain=DOMAIN,
+                    translation_key="refresh_connect_failed",
+                    translation_placeholders={"name": self.name, "error": repr(err)},
                 ) from err
             if not await self._read_back():
-                raise HomeAssistantError(f"{self.name}: failed to read settings")
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="refresh_read_failed",
+                    translation_placeholders={"name": self.name},
+                )
 
     async def _read_keys(self, keys: list[int]) -> dict[int, bytes]:
         """Read setting keys (cmd 1) over the open connection. Replies are TLV."""
@@ -353,7 +367,9 @@ class ACInfinityDevice(ACInfinityController):
             # HomeAssistantError so HA shows a clean failure instead of logging an
             # "Unexpected exception" traceback.
             raise HomeAssistantError(
-                f"{self.name}: failed to send BLE command (device unreachable?): {err!r}"
+                translation_domain=DOMAIN,
+                translation_key="command_failed",
+                translation_placeholders={"name": self.name, "error": repr(err)},
             ) from err
 
     async def set_speed(self, speed: int) -> None:
@@ -411,7 +427,9 @@ class ACInfinityDevice(ACInfinityController):
         self._state.unit_celsius = celsius
         await self._send_setting([0x20, 1, 1 if celsius else 0])
 
-    def _pair(self, value: int, to_c, to_f) -> tuple[int, int]:
+    def _pair(
+        self, value: int, to_c: Callable[[int], int], to_f: Callable[[int], int]
+    ) -> tuple[int, int]:
         """Return (F, C) for a value given in the vent's current unit."""
         if self._state.unit_celsius:
             return to_f(value), value
@@ -528,22 +546,22 @@ class ACInfinityDevice(ACInfinityController):
         return self._state.work_type == WORK_TYPE_AUTO
 
     @property
-    def speed(self) -> Optional[int]:
+    def speed(self) -> Optional[int]:  # type: ignore[override]  # None until reported
         """Get the speed of the device."""
         return self._state.fan
 
     @property
-    def temperature(self) -> Optional[float]:
+    def temperature(self) -> Optional[float]:  # type: ignore[override]  # None until reported
         """Get the temperature of the device."""
         return self._state.tmp
 
     @property
-    def humidity(self) -> Optional[float]:
+    def humidity(self) -> Optional[float]:  # type: ignore[override]  # None until reported
         """Get the humidity of the device."""
         return self._state.hum
 
     @property
-    def vpd(self) -> Optional[float]:
+    def vpd(self) -> Optional[float]:  # type: ignore[override]  # None until reported
         """Get the vpd of the device."""
         return self._state.vpd
 
@@ -575,7 +593,7 @@ class ACInfinityDevice(ACInfinityController):
             self._state.level_on = speed
         self._state.fan = (speed or self._state.level_on or 10) if is_on else 0
 
-    def _resolve_characteristics(self, services) -> bool:
+    def _resolve_characteristics(self, services: BleakGATTServiceCollection) -> bool:
         """Find the control characteristics, and log the vent's GATT table.
 
         Newer vents (device type 48, e.g. the AC-RBF4-B) fail setup, and their layout
@@ -611,6 +629,13 @@ class ACInfinityDevice(ACInfinityController):
             stage,
             err,
         )
+
+    async def stop(self) -> None:
+        """Disconnect, and drop the idle timer so nothing reconnects after unload."""
+        if self._disconnect_timer:
+            self._disconnect_timer.cancel()
+            self._disconnect_timer = None
+        await super().stop()
 
     async def update(self) -> None:
         """Read the device once over GATT. Only the config flow uses this."""
