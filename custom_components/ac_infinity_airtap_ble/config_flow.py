@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 from ac_infinity_ble.const import MANUFACTURER_ID
 
@@ -13,7 +13,7 @@ from homeassistant.components.bluetooth import (
     async_ble_device_from_address,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import ConfigEntry, ConfigFlowResult
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_ADDRESS, CONF_EMAIL, CONF_PASSWORD, CONF_SERVICE_DATA
 from homeassistant.helpers.selector import (
     TextSelector,
@@ -32,6 +32,7 @@ from .cloud import (
 from .const import BLEAK_EXCEPTIONS, CONF_CLOUD, CONF_DEV_ID, DOMAIN, TYPE_AIRTAP_AI
 from .device import ACInfinityDevice, DeviceInfoEx
 from .legacy import async_adopt_legacy_entry, async_find_legacy_entry
+from .models import ACInfinityConfigEntry
 
 try:
     # Home Assistant 2026.10 builds its flow schemas with probatio. Older versions, back
@@ -471,7 +472,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Ask for the AC Infinity login again."""
         return await self._async_step_entry_login(
-            "reauth_confirm", self._get_reauth_entry(), user_input
+            "reauth_confirm", cast(ACInfinityConfigEntry, self._get_reauth_entry()), user_input
         )
 
     async def async_step_reconfigure(
@@ -484,11 +485,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         address is what identifies it.
         """
         return await self._async_step_entry_login(
-            "reconfigure", self._get_reconfigure_entry(), user_input
+            "reconfigure", cast(ACInfinityConfigEntry, self._get_reconfigure_entry()), user_input
         )
 
     async def _async_step_entry_login(
-        self, step_id: str, entry: ConfigEntry, user_input: dict[str, Any] | None
+        self, step_id: str, entry: ACInfinityConfigEntry, user_input: dict[str, Any] | None
     ) -> ConfigFlowResult:
         """Check a login can see this entry's vent, then save it and reload."""
         if CONF_CLOUD not in entry.data:
@@ -521,7 +522,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def _find_entry_device(
-        self, entry: ConfigEntry, email: str, password: str
+        self, entry: ACInfinityConfigEntry, email: str, password: str
     ) -> tuple[dict[str, Any] | None, str]:
         """Log in and find an entry's vent, by its device id or its MAC address.
 

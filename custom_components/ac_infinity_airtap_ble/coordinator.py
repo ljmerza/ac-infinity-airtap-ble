@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ac_infinity_ble import DeviceInfo
 from ac_infinity_ble.const import CallbackType, MANUFACTURER_ID
@@ -12,7 +12,6 @@ from bleak.backends.device import BLEDevice
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth.passive_update_coordinator import \
     PassiveBluetoothDataUpdateCoordinator
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
@@ -30,6 +29,10 @@ from .cloud import (
 from .const import DOMAIN
 from .device import ACInfinityDevice
 
+if TYPE_CHECKING:
+    # models imports this module for the coordinator classes.
+    from .models import ACInfinityConfigEntry
+
 DEVICE_STARTUP_TIMEOUT = 30
 # Polls in a row the cloud has to refuse the login before a loaded entry asks to sign in
 # again. Which refusal codes mean a wrong password isn't known, so one refusal on its own
@@ -39,7 +42,7 @@ LOGIN_REFUSALS_BEFORE_REAUTH = 3
 _LOGGER = logging.getLogger(__name__)
 
 
-def device_not_in_account_issue_id(entry: ConfigEntry) -> str:
+def device_not_in_account_issue_id(entry: ACInfinityConfigEntry) -> str:
     """The repair issue raised while a Wi-Fi vent is missing from its AC Infinity account."""
     return f"device_not_in_account_{entry.entry_id}"
 
@@ -168,10 +171,10 @@ class AirtapCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     device settings, which entities read their settings from.
     """
 
-    config_entry: ConfigEntry
+    config_entry: ACInfinityConfigEntry
 
     def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, cloud: AcInfinityCloud, dev_id: str
+        self, hass: HomeAssistant, entry: ACInfinityConfigEntry, cloud: AcInfinityCloud, dev_id: str
     ) -> None:
         super().__init__(
             hass,
