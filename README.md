@@ -216,8 +216,10 @@ automation:
   integration only connects to send a command for that reason.
 - While the AC Infinity app is open it can hold the vent's Bluetooth connection, and the
   vent stops advertising. Its sensors go unavailable until the app lets go.
-- A Bluetooth AirTap's controls stay available when it stops advertising, so a command can
-  still try to connect. If it can't reach the vent it fails with an error.
+- When no Bluetooth adapter or proxy that can connect has heard a Bluetooth AirTap for a few
+  minutes, all its entities go unavailable, controls included. Home Assistant only connects
+  through an adapter or proxy that heard the vent recently, so a command couldn't reach it
+  anyway. They come back with the next advertisement.
 - The AirTap T4 has no humidity sensor.
 - Wi-Fi AirTaps need the AC Infinity cloud and an internet connection. They don't take
   commands over Bluetooth.
@@ -242,10 +244,10 @@ logger:
   address by hand.
 - A Wi-Fi AirTap doesn't need Bluetooth. Pick **Sign in to AC Infinity** instead.
 
-### Sensors are unavailable
+### The vent's entities are unavailable
 
 No Bluetooth adapter or proxy that can connect has heard the vent recently, so a command
-probably can't reach it either, even though the controls still show. Check the proxy is in
+can't reach it either. Check the proxy is in
 range and has a free connection slot, close the AC Infinity app, and power cycle the vent if
 it still doesn't come back. The log says when the vent drops off and when it's back.
 

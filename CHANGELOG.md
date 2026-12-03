@@ -8,8 +8,10 @@
   Wi-Fi AirTap to another AC Infinity account, or picks it up again after it was removed
   and added back in the app.
 - A repair shows when a Wi-Fi AirTap is no longer on its AC Infinity account.
-- The log says when a Bluetooth AirTap drops off and when it's back. Its controls stay
-  available like before, so a command can still try to connect.
+- The log says when a Bluetooth AirTap drops off and when it's back. Its controls now go
+  unavailable with its sensors when no adapter or proxy that can connect has heard it for a
+  few minutes. Before they stayed available, but a command couldn't reach the vent then
+  anyway. An automation that sets one of them skips it while it's unavailable.
 - Settings (Off Speed, the Auto temperatures and transition, Temperature Calibration, Temp
   AI Threshold, Display Brightness, Temperature Unit, Vent Behavior) are in the device
   page's configuration section, Refresh Settings is under diagnostics, and Temperature

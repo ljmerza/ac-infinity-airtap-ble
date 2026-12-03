@@ -62,6 +62,14 @@ UNIQUE_IDS = {
 }
 
 
+# The entities enabled by default.
+ENTITY_IDS = [
+    entity_id
+    for entity_id in UNIQUE_IDS.values()
+    if entity_id != "number.airtap_temperature_calibration"
+]
+
+
 def _writes(send: AsyncMock) -> list[list[int]]:
     return [list(c.args[0][10:-2]) for c in send.call_args_list if c.args[0][9] == 3]
 
@@ -290,17 +298,17 @@ async def test_availability_follows_bluetooth(
     info = service_info(data=manufacturer_data())
     fake_bluetooth.lose(info)
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.airtap_temperature").state == STATE_UNAVAILABLE
-    # Controls stay available, so a command can still try to connect.
-    for control in (FAN, "switch.airtap_display", "number.airtap_off_speed", "button.airtap_refresh_settings"):
-        assert hass.states.get(control).state != STATE_UNAVAILABLE
+    # Controls too: with nothing hearing the vent, a command has no way to reach it.
+    for entity_id in ENTITY_IDS:
+        assert hass.states.get(entity_id).state == STATE_UNAVAILABLE, entity_id
     assert caplog.text.count("is unavailable") == 1
     fake_bluetooth.lose(info)  # logged once only
     assert caplog.text.count("is unavailable") == 1
 
     fake_bluetooth.advertise(info)
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.airtap_temperature").state != STATE_UNAVAILABLE
+    for entity_id in ENTITY_IDS:
+        assert hass.states.get(entity_id).state != STATE_UNAVAILABLE, entity_id
     assert caplog.text.count("reachable over Bluetooth again") == 1
 
 

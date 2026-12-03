@@ -11,7 +11,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .cloud import ID_CHILD_LOCK, IDS_SETTINGS
 from .coordinator import ACInfinityDataUpdateCoordinator
 from .device import ACInfinityDevice
-from .entity import ACInfinityControlEntity, CloudEntity
+from .entity import ACInfinityEntity, CloudEntity
 from .models import ACInfinityCloudData, ACInfinityConfigEntry
 
 # The vent queues its own commands (see ACInfinityDevice._command_turn), and the cloud
@@ -51,7 +51,7 @@ async def async_setup_entry(
     )
 
 
-class ACInfinityDisplaySwitch(ACInfinityControlEntity, SwitchEntity, RestoreEntity):
+class ACInfinityDisplaySwitch(ACInfinityEntity, SwitchEntity, RestoreEntity):
     """Toggle the AirTap's on-unit display (cmd-3 setting key 0x21)."""
 
     _attr_translation_key = "display"

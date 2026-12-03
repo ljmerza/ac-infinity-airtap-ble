@@ -58,11 +58,10 @@ rules:
   entity-unavailable:
     status: done
     comment: |
-      Sensors of a Bluetooth vent go unavailable when no adapter or proxy that can
-      connect hears it, and every entity of a Wi-Fi vent goes unavailable when a cloud
-      poll fails. A Bluetooth vent's controls stay available on purpose, as they were
-      in 2.3.2: its advertisements lapse while it still answers a connection, and a
-      command that can't reach it raises an error.
+      Every entity of a Bluetooth vent, controls included, goes unavailable when Home
+      Assistant's Bluetooth stack reports that no adapter or proxy that can connect has
+      heard it recently, and is available again on the next advertisement (as in
+      switchbot). Every entity of a Wi-Fi vent goes unavailable when a cloud poll fails.
   integration-owner: done
   log-when-unavailable: done
   parallel-updates:

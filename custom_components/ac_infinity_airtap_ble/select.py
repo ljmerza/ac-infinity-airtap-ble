@@ -17,7 +17,7 @@ from .cloud import (
 )
 from .coordinator import ACInfinityDataUpdateCoordinator, AirtapCloudCoordinator
 from .device import BRIGHTNESS_BYTE_TO_LEVEL, BRIGHTNESS_LEVEL_TO_BYTE, ACInfinityDevice
-from .entity import ACInfinityControlEntity, CloudEntity
+from .entity import ACInfinityEntity, CloudEntity
 from .models import ACInfinityCloudData, ACInfinityConfigEntry
 
 # The vent queues its own commands (see ACInfinityDevice._command_turn), and the cloud
@@ -80,7 +80,7 @@ async def async_setup_entry(
     )
 
 
-class ACInfinityDisplayBrightness(ACInfinityControlEntity, SelectEntity, RestoreEntity):
+class ACInfinityDisplayBrightness(ACInfinityEntity, SelectEntity, RestoreEntity):
     """Display brightness, 5 discrete levels (cmd-3 setting key 0x21 byte[0])."""
 
     _attr_translation_key = "display_brightness"

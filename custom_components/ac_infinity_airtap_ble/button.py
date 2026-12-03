@@ -5,7 +5,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import ACInfinityControlEntity
+from .entity import ACInfinityEntity
 from .models import ACInfinityConfigEntry, ACInfinityData
 
 # The vent queues its own commands (see ACInfinityDevice._command_turn).
@@ -24,7 +24,7 @@ async def async_setup_entry(
         )
 
 
-class ACInfinityRefreshButton(ACInfinityControlEntity, ButtonEntity):
+class ACInfinityRefreshButton(ACInfinityEntity, ButtonEntity):
     """Connect once to read the vent's settings. Nothing polls them."""
 
     _attr_translation_key = "refresh_settings"

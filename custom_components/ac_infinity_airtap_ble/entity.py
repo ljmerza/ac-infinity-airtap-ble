@@ -22,8 +22,9 @@ from .models import ACInfinityCloudData
 class ACInfinityEntity(PassiveBluetoothCoordinatorEntity[ACInfinityDataUpdateCoordinator]):
     """An entity of a Bluetooth vent.
 
-    Available while an adapter or proxy that can connect still hears the vent. Controls
-    are ACInfinityControlEntity, which stays available.
+    Available while an adapter or proxy that can connect still hears the vent, controls
+    included. Once none does, a command has no way to reach the vent: Home Assistant only
+    connects through an adapter or proxy that has heard it recently.
     """
 
     _attr_has_entity_name = True
@@ -46,20 +47,6 @@ class ACInfinityEntity(PassiveBluetoothCoordinatorEntity[ACInfinityDataUpdateCoo
             sw_version=str(device.state.version),
             connections={(dr.CONNECTION_BLUETOOTH, device.address)},
         )
-
-
-class ACInfinityControlEntity(ACInfinityEntity):
-    """An entity of a Bluetooth vent that sends commands.
-
-    Always available, as controls were in 2.3.2. The vent's advertisements can lapse while
-    it still answers a connection, and each command connects on its own, so it's worth
-    trying. A command that can't reach the vent raises an error instead. Sensors still go
-    unavailable, which is what shows the vent dropped off.
-    """
-
-    @property
-    def available(self) -> bool:
-        return True
 
 
 def cloud_device_info(data: ACInfinityCloudData) -> DeviceInfo:

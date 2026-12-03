@@ -16,7 +16,7 @@ from .device import (AUTO_TRIGGER_RANGE_C, AUTO_TRIGGER_RANGE_F,
                      CALIBRATION_RANGE_C, CALIBRATION_RANGE_F, OFF_SPEED_RANGE,
                      TRANSITION_RANGE_C, TRANSITION_RANGE_F, ACInfinityDevice,
                      c_delta_to_f, c_to_f, f_delta_to_c, f_to_c)
-from .entity import ACInfinityControlEntity, CloudEntity
+from .entity import ACInfinityEntity, CloudEntity
 from .models import ACInfinityCloudData, ACInfinityConfigEntry
 
 # The vent queues its own commands (see ACInfinityDevice._command_turn), and the cloud
@@ -184,7 +184,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class ACInfinityNumber(ACInfinityControlEntity, RestoreNumber):
+class ACInfinityNumber(ACInfinityEntity, RestoreNumber):
     _attr_mode = NumberMode.BOX
     _attr_native_step = 1
     _attr_entity_category = EntityCategory.CONFIG
