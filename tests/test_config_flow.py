@@ -105,6 +105,7 @@ async def test_bluetooth_discovery_connect_errors(
         result["flow_id"], {CONF_ADDRESS: ADDRESS}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == ADDRESS
 
 
 async def test_bluetooth_discovery_already_configured(
@@ -125,6 +126,7 @@ async def test_bluetooth_discovery_adopts_legacy_entry(hass: HomeAssistant) -> N
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Old Vent"
+    assert result["result"].unique_id == ADDRESS
     assert result["data"] == legacy.data
     assert hass.config_entries.async_get_entry(legacy.entry_id) is None
 
@@ -149,6 +151,7 @@ async def test_user_picks_discovered_vent(
         result["flow_id"], {CONF_ADDRESS: ADDRESS}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == ADDRESS
 
 
 async def test_user_adopts_legacy_entry(hass: HomeAssistant, fake_bluetooth: FakeBluetooth) -> None:
@@ -160,6 +163,7 @@ async def test_user_adopts_legacy_entry(hass: HomeAssistant, fake_bluetooth: Fak
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Old Vent"
+    assert result["result"].unique_id == ADDRESS
 
 
 async def test_discovered_wifi_vent_signs_in(
@@ -191,6 +195,7 @@ async def test_discovered_wifi_vent_signs_in(
     result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Office Vent"
+    assert result["result"].unique_id == CLOUD_ADDRESS
     assert result["data"][CONF_CLOUD] == {**LOGIN, CONF_DEV_ID: DEV_ID}
     assert result["data"][CONF_ADDRESS] == CLOUD_ADDRESS
 
@@ -208,6 +213,7 @@ async def test_discovered_wifi_vent_reuses_saved_login(
         result["flow_id"], {CONF_ADDRESS: CLOUD_ADDRESS}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == CLOUD_ADDRESS
     assert result["data"][CONF_CLOUD][CONF_EMAIL] == EMAIL
 
 
@@ -251,6 +257,7 @@ async def test_manual_entry(hass: HomeAssistant, mock_device: Any) -> None:
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Office Vent"
+    assert result["result"].unique_id == ADDRESS
     assert result["data"] == {
         CONF_ADDRESS: ADDRESS,
         CONF_SERVICE_DATA: {
@@ -272,6 +279,7 @@ async def test_manual_entry_falls_back_to_address_as_title(
         result["flow_id"], {CONF_ADDRESS: ADDRESS}
     )
     assert result["title"] == ADDRESS
+    assert result["result"].unique_id == ADDRESS
     assert result["data"][CONF_SERVICE_DATA]["name"] == ADDRESS
 
 
@@ -283,7 +291,16 @@ async def test_manual_entry_not_heard(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_ADDRESS: ADDRESS}
     )
+    assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
+
+    # A proxy hears it now.
+    fake_bluetooth.devices[ADDRESS] = ble_device()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_ADDRESS: ADDRESS}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == ADDRESS
 
 
 @pytest.mark.parametrize(
@@ -297,7 +314,15 @@ async def test_manual_entry_connect_errors(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_ADDRESS: ADDRESS}
     )
+    assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": reason}
+
+    mock_device.update.side_effect = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_ADDRESS: ADDRESS}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == ADDRESS
 
 
 async def test_manual_entry_already_configured(
@@ -322,6 +347,7 @@ async def test_manual_entry_adopts_legacy_entry(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Old Vent"
+    assert result["result"].unique_id == ADDRESS
 
 
 async def _cloud_account(hass: HomeAssistant) -> dict[str, Any]:
@@ -391,6 +417,7 @@ async def test_cloud_account_saved_login(
     mock_cloud(aioclient_mock)
     result = await _cloud_account(hass)
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == CLOUD_ADDRESS
 
     # A saved login whose vents are all set up just shows the form.
     result = await _cloud_account(hass)
@@ -413,19 +440,40 @@ async def test_cloud_account_vent_already_configured(
     assert result["reason"] == "already_configured"
 
 
+def _login_error(aioclient_mock: AiohttpClientMocker, error: str) -> None:
+    """Make the next sign-in end in one of the errors reauth and reconfigure can show."""
+    if error == "invalid_auth":
+        mock_cloud(aioclient_mock, login={"code": 10001, "msg": "bad password"})
+    elif error == "cloud_unreachable":
+        aioclient_mock.clear_requests()
+        aioclient_mock.post(f"{CLOUD_HOST}/api/user/appUserLogin", status=503)
+    else:
+        mock_cloud(aioclient_mock, devices=[cloud_device(devId="1", devMacAddr="111111111111")])
+
+
+LOGIN_ERRORS = pytest.mark.parametrize(
+    "error", ["invalid_auth", "cloud_unreachable", "not_in_account"]
+)
+
+
+@LOGIN_ERRORS
 async def test_reauth(
-    hass: HomeAssistant, cloud_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+    hass: HomeAssistant,
+    cloud_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    error: str,
 ) -> None:
     cloud_entry.add_to_hass(hass)
     result = await cloud_entry.start_reauth_flow(hass)
     assert result["step_id"] == "reauth_confirm"
     assert result["description_placeholders"] == {"name": "Office Vent"}
 
-    mock_cloud(aioclient_mock, login={"code": 10001, "msg": "bad password"})
+    _login_error(aioclient_mock, error)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_EMAIL: EMAIL, CONF_PASSWORD: "wrong"}
     )
-    assert result["errors"] == {"base": "invalid_auth"}
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": error}
 
     mock_cloud(aioclient_mock)
     with patch("custom_components.ac_infinity_airtap_ble.async_setup_entry", return_value=True):
@@ -436,6 +484,36 @@ async def test_reauth(
     assert result["reason"] == "reauth_successful"
     assert cloud_entry.data[CONF_CLOUD][CONF_PASSWORD] == "new password"
     assert cloud_entry.data[CONF_CLOUD][CONF_DEV_ID] == DEV_ID
+
+
+@LOGIN_ERRORS
+async def test_reconfigure(
+    hass: HomeAssistant,
+    cloud_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    error: str,
+) -> None:
+    cloud_entry.add_to_hass(hass)
+    result = await cloud_entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+
+    _login_error(aioclient_mock, error)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": error}
+
+    mock_cloud(aioclient_mock)
+    with patch("custom_components.ac_infinity_airtap_ble.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_EMAIL: "other@example.com", CONF_PASSWORD: PASSWORD}
+        )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert cloud_entry.data[CONF_CLOUD] == {
+        CONF_EMAIL: "other@example.com",
+        CONF_PASSWORD: PASSWORD,
+        CONF_DEV_ID: DEV_ID,
+    }
 
 
 async def test_reconfigure_finds_vent_by_mac(
