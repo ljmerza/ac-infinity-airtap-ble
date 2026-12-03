@@ -12,14 +12,16 @@ import time
 from typing import Any
 
 from homeassistant.components.cover import CoverDeviceClass, CoverEntity, CoverEntityFeature
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .cloud import ID_POWER, ID_VENT_BEHAVIOR
-from .cloud_entity import CloudEntity
-from .const import DOMAIN
-from .models import ACInfinityCloudData
+from .entity import CloudEntity
+from .models import ACInfinityCloudData, ACInfinityConfigEntry
+
+# The cloud coordinator holds a lock across each read, merge and write
+# (AirtapCloudCoordinator._write_lock).
+PARALLEL_UPDATES = 0
 
 # How long to show "closing"/"opening" before trusting the reported louver state again.
 TRANSITION_SECONDS = 90
@@ -29,30 +31,30 @@ VENT_OPEN = 1
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    entry: ACInfinityConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    data = hass.data[DOMAIN][entry.entry_id]
+    data = entry.runtime_data
     if isinstance(data, ACInfinityCloudData) and data.coordinator.mode_value("co2Accuracy") is not None:
-        async_add_entities([CloudVentCover(data, "Vent Louvers")])
+        async_add_entities([CloudVentCover(data, "vent_louvers")])
 
 
 class CloudVentCover(CloudEntity, CoverEntity):
     """Open or close a type 48 vent's louvers through the AC Infinity cloud."""
 
-    _attr_name = "Vent Louvers"
+    _attr_translation_key = "vent_louvers"
     _attr_device_class = CoverDeviceClass.DAMPER
     _attr_supported_features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
 
-    def __init__(self, data: ACInfinityCloudData, name: str) -> None:
-        super().__init__(data, name)
+    def __init__(self, data: ACInfinityCloudData, key: str) -> None:
+        super().__init__(data, key)
         # (target closed?, until) while the cloud hasn't reported the new state yet.
         self._target: tuple[bool, float] | None = None
 
     @property
     def _reported_closed(self) -> bool | None:
         value = self.coordinator.info.get("isWindSteering")
-        return None if value is None else value == 0
+        return None if value is None else bool(value == 0)
 
     @property
     def _moving_to(self) -> bool | None:

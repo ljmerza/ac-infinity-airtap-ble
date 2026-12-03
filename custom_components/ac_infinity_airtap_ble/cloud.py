@@ -12,16 +12,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 from urllib.parse import urlencode
 
 import aiohttp
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -146,7 +144,8 @@ class AcInfinityCloud:
         body = await self._authed(
             "post", "/api/user/devInfoListAll", lambda: {"userId": self._token}
         )
-        return body.get("data") or []
+        devices: list[dict[str, Any]] = body.get("data") or []
+        return devices
 
     async def mode_settings(self, dev_id: str) -> dict[str, Any] | None:
         """The vent's mode record (atType, onSpead, triggers, ...) with devSetting nested."""
@@ -154,7 +153,8 @@ class AcInfinityCloud:
             "post", "/api/dev/getdevModeSettingList", lambda: {"devId": dev_id, "port": 0},
             device_headers=True,
         )
-        return body.get("data")
+        record: dict[str, Any] | None = body.get("data")
+        return record
 
     async def device_settings(self, dev_id: str) -> dict[str, Any] | None:
         """The vent's device settings (unit, display, lock, calibration, ...)."""
@@ -162,7 +162,8 @@ class AcInfinityCloud:
             "post", "/api/dev/getDevSetting", lambda: {"devId": dev_id, "port": 0},
             device_headers=True,
         )
-        return body.get("data")
+        record: dict[str, Any] | None = body.get("data")
+        return record
 
     async def write(self, ids: list[int], params: dict[str, str]) -> None:
         """PUT a whole record back with the ids of the fields that changed."""
@@ -172,8 +173,12 @@ class AcInfinityCloud:
         )
 
     async def _authed(
-        self, method: str, path: str, data, device_headers: bool = False
-    ) -> dict:
+        self,
+        method: str,
+        path: str,
+        data: Callable[[], dict[str, Any]] | None,
+        device_headers: bool = False,
+    ) -> dict[str, Any]:
         """A request that needs the login token. Logs in again once if it's refused.
 
         How the API reports an expired session isn't known, so any refusal gets one retry.
@@ -197,10 +202,10 @@ class AcInfinityCloud:
         self,
         method: str,
         path: str,
-        data: dict | None = None,
+        data: dict[str, Any] | None = None,
         auth: bool = True,
         device_headers: bool = False,
-    ) -> dict:
+    ) -> dict[str, Any]:
         headers = {"User-Agent": "okhttp/4.12.0"}
         if auth:
             headers["token"] = self._token or ""
@@ -221,124 +226,9 @@ class AcInfinityCloud:
         if not isinstance(body, dict) or body.get("code") != 200:
             message = body.get("msg") if isinstance(body, dict) else body
             if not auth:
-                raise CloudAuthError(f"login refused: {message}")
+                # Logged with the code, so the ones that mean a wrong password can be told
+                # apart once someone sees them.
+                code = body.get("code") if isinstance(body, dict) else None
+                raise CloudAuthError(f"login refused ({code}): {message}")
             raise CloudError(f"{path.split('?')[0]}: {message}")
         return body
-
-
-class AirtapCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Polls the account for one AIRTAP.
-
-    data is its devInfoListAll entry (live state). mode and settings hold its mode record and
-    device settings, which entities read their settings from.
-    """
-
-    def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, cloud: AcInfinityCloud, dev_id: str
-    ) -> None:
-        super().__init__(
-            hass,
-            _LOGGER,
-            config_entry=entry,
-            name=f"{entry.title} (AC Infinity cloud)",
-            update_interval=POLL_INTERVAL,
-        )
-        self.cloud = cloud
-        self.dev_id = str(dev_id)
-        self._mode: dict[str, Any] = {}
-        self._settings: dict[str, Any] = {}
-        # Changes sent but maybe not in the cloud's records yet: field -> (value, until).
-        # The cloud takes about 20 s to reflect a write, so reads in between are stale.
-        self._pending: dict[str, tuple[Any, float]] = {}
-
-    async def _async_update_data(self) -> dict[str, Any]:
-        try:
-            devices = await self.cloud.devices()
-        except CloudError as err:
-            raise UpdateFailed(str(err)) from err
-        device = next((d for d in devices if str(d.get("devId")) == self.dev_id), None)
-        if device is None:
-            raise UpdateFailed(f"device {self.dev_id} is no longer on the AC Infinity account")
-        # Settings are secondary: keep the last ones if a read fails.
-        for attr, read in (("_mode", self.cloud.mode_settings), ("_settings", self.cloud.device_settings)):
-            try:
-                if (value := await read(self.dev_id)) is not None:
-                    setattr(self, attr, value)
-            except CloudError as err:
-                _LOGGER.debug("%s: reading %s failed: %s", self.name, attr.strip("_"), err)
-        return device
-
-    def _pending_values(self) -> dict[str, Any]:
-        now = time.monotonic()
-        self._pending = {k: v for k, v in self._pending.items() if v[1] > now}
-        return {k: v[0] for k, v in self._pending.items()}
-
-    def _remember(self, changes: dict[str, Any]) -> None:
-        until = time.monotonic() + PENDING_SECONDS
-        self._pending.update({k: (v, until) for k, v in changes.items()})
-
-    @property
-    def info(self) -> dict[str, Any]:
-        """deviceInfo, with changes the cloud hasn't caught up with yet."""
-        info = dict((self.data or {}).get("deviceInfo") or {})
-        pending = self._pending_values()
-        if "atType" in pending:
-            info["curMode"] = pending["atType"]
-        if "powerState" in pending:
-            info["powerState"] = pending["powerState"]
-        return info
-
-    @property
-    def mode(self) -> dict[str, Any]:
-        """The mode record, devSetting merged over it as the app does, plus pending changes."""
-        merged = {k: v for k, v in self._mode.items() if k not in ("devSetting", "devAdvGroups")}
-        merged.update({k: v for k, v in (self._mode.get("devSetting") or {}).items() if v is not None})
-        merged.update(self._pending_values())
-        return merged
-
-    @property
-    def settings(self) -> dict[str, Any]:
-        """The device settings, plus pending changes."""
-        return {**self._settings, **self._pending_values()}
-
-    def mode_value(self, key: str) -> Any:
-        return self.mode.get(key)
-
-    async def set_control(self, field_id: int, **changes: Any) -> None:
-        """Change a control (power, mode, speed, triggers, vent behaviour), as the app does.
-
-        Reads the mode record fresh, merges devSetting over it, applies the change and sends
-        it all back. The cloud reflects the change about 20 s later, so it's shown right away
-        and the next poll picks up the vent's own values.
-        """
-        try:
-            if (record := await self.cloud.mode_settings(self.dev_id)) is not None:
-                self._mode = record
-        except CloudError as err:
-            _LOGGER.debug("%s: reading the mode before a write failed: %s", self.name, err)
-        merged = {**self.mode, **changes}
-        merged.setdefault("devId", self.dev_id)
-        merged["port"] = 0
-        await self.cloud.write(
-            [field_id],
-            record_params(merged, skip_clamp="devLtf" if field_id == ID_AI_THRESHOLD else None),
-        )
-        self._remember(changes)
-        self.async_set_updated_data(dict(self.data or {}))
-
-    async def set_setting(self, field_ids: list[int], **changes: Any) -> None:
-        """Change a device setting (unit, display, sound, lock, calibration), as the app does.
-
-        Reads the settings fresh and sends them all back with the change.
-        """
-        try:
-            if (record := await self.cloud.device_settings(self.dev_id)) is not None:
-                self._settings = record
-        except CloudError as err:
-            _LOGGER.debug("%s: reading settings before a write failed: %s", self.name, err)
-        merged = {**self.settings, **changes}
-        merged.setdefault("devId", self.dev_id)
-        merged["port"] = 0
-        await self.cloud.write(field_ids, record_params(merged))
-        self._remember(changes)
-        self.async_set_updated_data(dict(self.data or {}))

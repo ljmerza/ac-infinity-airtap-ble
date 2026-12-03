@@ -1,5 +1,36 @@
 # Changelog
 
+## 3.0.0
+
+- When AC Infinity refuses a Wi-Fi AirTap's saved login, Home Assistant now asks you to
+  sign in again instead of retrying forever. Once the vent is running it waits for three
+  refused polls in a row first, so a short cloud hiccup doesn't. **Reconfigure** moves a
+  Wi-Fi AirTap to another AC Infinity account, or picks it up again after it was removed
+  and added back in the app.
+- A repair shows when a Wi-Fi AirTap is no longer on its AC Infinity account.
+- The log says when a Bluetooth AirTap drops off and when it's back. Its controls now go
+  unavailable with its sensors when no adapter or proxy that can connect has heard it for a
+  few minutes. Before they stayed available, but a command couldn't reach the vent then
+  anyway. An automation that sets one of them skips it while it's unavailable.
+- Settings (Off Speed, the Auto temperatures and transition, Temperature Calibration, Temp
+  AI Threshold, Display Brightness, Temperature Unit, Vent Behavior) are in the device
+  page's configuration section, Refresh Settings is under diagnostics, and Temperature
+  Calibration starts disabled on newly added vents. Entity IDs and names don't change.
+  **Breaking:** Home Assistant leaves these out of actions aimed at an area, floor or
+  device, so an automation that sets one that way needs its entity ID listed instead. The switches (Display, Auto High and Low Trigger, Touch Sound, Child
+  Lock), Mode and the Cool and Heat triggers stay where they were.
+- The VPD sensor of older AC Infinity controllers is called VPD and uses the pressure
+  device class. It was named Atmospheric pressure before. Its entity ID doesn't change.
+- Changes sent to a Wi-Fi AirTap at the same time, like Mode and Cool Trigger from one
+  automation, now go one after the other. Each one sends the vent's whole record back, so
+  before, one could carry the other's old value.
+- Entity names, icons and errors come from translations, and setup fields have
+  descriptions.
+- Removing or reloading a vent's entry now unloads it properly and drops any open
+  Bluetooth connection.
+- The integration declares the Platinum tier of Home Assistant's integration quality
+  scale, with tests and strict typing to back it.
+
 ## 2.3.2
 
 - Fix setup failing with "Config flow could not be loaded: Handler ConfigFlow doesn't

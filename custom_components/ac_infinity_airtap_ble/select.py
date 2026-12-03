@@ -1,14 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any
+
 from homeassistant.components.select import SelectEntity
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.entity import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.util import slugify
 
 from .cloud import (
     ID_MODE,
@@ -16,12 +15,14 @@ from .cloud import (
     IDS_SETTINGS,
     MODE_NAMES,
 )
-from .cloud_entity import CloudEntity
-from .const import DEVICE_MODEL, DOMAIN, MANUFACTURER
-from .coordinator import (ACInfinityDataUpdateCoordinator,
-                          ActiveBluetoothCoordinatorEntity)
+from .coordinator import ACInfinityDataUpdateCoordinator, AirtapCloudCoordinator
 from .device import BRIGHTNESS_BYTE_TO_LEVEL, BRIGHTNESS_LEVEL_TO_BYTE, ACInfinityDevice
-from .models import ACInfinityCloudData, ACInfinityData
+from .entity import ACInfinityEntity, CloudEntity
+from .models import ACInfinityCloudData, ACInfinityConfigEntry
+
+# The vent queues its own commands (see ACInfinityDevice._command_turn), and the cloud
+# coordinator holds a lock across each read, merge and write (AirtapCloudCoordinator._write_lock).
+PARALLEL_UPDATES = 0
 
 BRIGHTNESS_OPTIONS = [str(lvl) for lvl in sorted(BRIGHTNESS_LEVEL_TO_BYTE)]  # "1".."5"
 VENT_BEHAVIOR = {0: "Auto", 1: "Open"}  # co2Accuracy: Auto closes the vent while idle
@@ -30,32 +31,32 @@ UNITS = {0: UnitOfTemperature.FAHRENHEIT, 1: UnitOfTemperature.CELSIUS}  # devCo
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    entry: ACInfinityConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    data: ACInfinityData | ACInfinityCloudData = hass.data[DOMAIN][entry.entry_id]
+    data = entry.runtime_data
     if isinstance(data, ACInfinityCloudData):
         coordinator = data.coordinator
         entities = [
             CloudSelect(
-                data, "Mode", list(MODE_NAMES.values()),
-                lambda c: MODE_NAMES.get(c.info.get("curMode")),
+                data, "mode", None, list(MODE_NAMES.values()),
+                lambda c: _name(MODE_NAMES, c.info.get("curMode")),
                 lambda c, o: c.set_control(ID_MODE, atType=_key(MODE_NAMES, o)),
             )
         ]
         if coordinator.mode_value("co2Accuracy") is not None:
             entities.append(
                 CloudSelect(
-                    data, "Vent Behavior", list(VENT_BEHAVIOR.values()),
-                    lambda c: VENT_BEHAVIOR.get(c.mode_value("co2Accuracy")),
+                    data, "vent_behavior", EntityCategory.CONFIG, list(VENT_BEHAVIOR.values()),
+                    lambda c: _name(VENT_BEHAVIOR, c.mode_value("co2Accuracy")),
                     lambda c, o: c.set_control(ID_VENT_BEHAVIOR, co2Accuracy=_key(VENT_BEHAVIOR, o)),
                 )
             )
         if coordinator.settings.get("devLight") is not None:
             entities.append(
                 CloudSelect(
-                    data, "Display Brightness", BRIGHTNESS_OPTIONS,
-                    lambda c: _str(BRIGHTNESS_BYTE_TO_LEVEL.get(c.settings.get("devLight"))),
+                    data, "display_brightness", EntityCategory.CONFIG, BRIGHTNESS_OPTIONS,
+                    lambda c: _str(_name(BRIGHTNESS_BYTE_TO_LEVEL, c.settings.get("devLight"))),
                     lambda c, o: c.set_setting(
                         list(IDS_SETTINGS), devLight=BRIGHTNESS_LEVEL_TO_BYTE[int(o)]
                     ),
@@ -64,8 +65,8 @@ async def async_setup_entry(
         if coordinator.settings.get("devCompany") is not None:
             entities.append(
                 CloudSelect(
-                    data, "Temperature Unit", list(UNITS.values()),
-                    lambda c: UNITS.get(c.settings.get("devCompany")),
+                    data, "temperature_unit", EntityCategory.CONFIG, list(UNITS.values()),
+                    lambda c: _name(UNITS, c.settings.get("devCompany")),
                     lambda c, o: c.set_setting(list(IDS_SETTINGS), devCompany=_key(UNITS, o)),
                 )
             )
@@ -73,38 +74,26 @@ async def async_setup_entry(
         return
     async_add_entities(
         [
-            ACInfinityDisplayBrightness(data.coordinator, data.device, "Display Brightness"),
-            ACInfinityTemperatureUnit(data.coordinator, data.device, "Temperature Unit"),
+            ACInfinityDisplayBrightness(data.coordinator, data.device, "display_brightness"),
+            ACInfinityTemperatureUnit(data.coordinator, data.device, "temperature_unit"),
         ]
     )
 
 
-class ACInfinityDisplayBrightness(
-    ActiveBluetoothCoordinatorEntity[ACInfinityDataUpdateCoordinator], SelectEntity, RestoreEntity
-):
+class ACInfinityDisplayBrightness(ACInfinityEntity, SelectEntity, RestoreEntity):
     """Display brightness, 5 discrete levels (cmd-3 setting key 0x21 byte[0])."""
 
-    _attr_has_entity_name = True
-    _attr_icon = "mdi:brightness-6"
+    _attr_translation_key = "display_brightness"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_options = BRIGHTNESS_OPTIONS
 
     def __init__(
         self,
         coordinator: ACInfinityDataUpdateCoordinator,
         device: ACInfinityDevice,
-        name: str,
+        key: str,
     ) -> None:
-        super().__init__(coordinator)
-        self._device = device
-        self._attr_name = name
-        self._attr_unique_id = f"{self._device.address}_{slugify(name)}"
-        self._attr_device_info = DeviceInfo(
-            name=device.name,
-            model=DEVICE_MODEL[device.state.type],
-            manufacturer=MANUFACTURER,
-            sw_version=str(device.state.version),
-            connections={(dr.CONNECTION_BLUETOOTH, device.address)},
-        )
+        super().__init__(coordinator, device, key)
         self._update_attrs()
 
     async def async_added_to_hass(self) -> None:
@@ -147,7 +136,7 @@ class ACInfinityDisplayBrightness(
 class ACInfinityTemperatureUnit(ACInfinityDisplayBrightness):
     """The unit the vent displays (cmd-3 setting key 0x20)."""
 
-    _attr_icon = "mdi:temperature-fahrenheit"
+    _attr_translation_key = "temperature_unit"
     _attr_options = [UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS]
 
     @callback
@@ -170,20 +159,34 @@ class ACInfinityTemperatureUnit(ACInfinityDisplayBrightness):
             )
 
 
-def _key(mapping: dict, value) -> int:
+def _key(mapping: Mapping[int, str], value: str) -> int:
     return next(k for k, v in mapping.items() if v == value)
 
 
-def _str(value) -> str | None:
+def _name[T](mapping: Mapping[int, T], value: Any) -> T | None:
+    """What a number the cloud reports stands for, if it's one of ours."""
+    return mapping.get(value) if isinstance(value, int) else None
+
+
+def _str(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
 class CloudSelect(CloudEntity, SelectEntity):
     """A choice on a type 48 vent, read and written through the AC Infinity cloud."""
 
-    def __init__(self, data: ACInfinityCloudData, name: str, options, read, write) -> None:
-        super().__init__(data, name)
-        self._attr_name = name
+    def __init__(
+        self,
+        data: ACInfinityCloudData,
+        key: str,
+        category: EntityCategory | None,
+        options: list[str],
+        read: Callable[[AirtapCloudCoordinator], str | None],
+        write: Callable[[AirtapCloudCoordinator, str], Awaitable[None]],
+    ) -> None:
+        super().__init__(data, key)
+        self._attr_translation_key = key
+        self._attr_entity_category = category
         self._attr_options = options
         self._read = read
         self._write = write

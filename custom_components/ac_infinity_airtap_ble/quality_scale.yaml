@@ -1,0 +1,139 @@
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: No custom actions.
+  appropriate-polling:
+    status: done
+    comment: |
+      Bluetooth vents are never polled: state comes from advertisements and a GATT
+      connection is only made to carry a command. Wi-Fi vents poll the AC Infinity
+      cloud every 30 seconds.
+  brands:
+    status: done
+    comment: Ships its own icons in brand/.
+  common-modules: done
+  config-flow-test-coverage: done
+  config-flow: done
+  dependency-transparency:
+    status: done
+    comment: |
+      ac-infinity-ble is MIT licensed, published on PyPI and developed in the open at
+      hunterjm/ac-infinity-ble. One gap: 0.4.3 imports async_timeout without declaring
+      it, and works because Home Assistant installs it. The tests pin the version in
+      Home Assistant's package constraints. The fix belongs in the library.
+  docs-actions:
+    status: exempt
+    comment: No custom actions.
+  docs-conditions:
+    status: exempt
+    comment: No device conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: No device triggers.
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup:
+    status: done
+    comment: |
+      Bluetooth entries raise ConfigEntryNotReady until a connectable adapter or proxy
+      hears the vent. They don't connect at setup on purpose: a failed connection can
+      stop the vent advertising until it is power cycled. Wi-Fi entries do a first
+      refresh, which also starts reauthentication when the login is refused.
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: exempt
+    comment: No options flow.
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: done
+    comment: |
+      Every entity of a Bluetooth vent, controls included, goes unavailable when Home
+      Assistant's Bluetooth stack reports that no adapter or proxy that can connect has
+      heard it recently, and is available again on the next advertisement (as in
+      switchbot). Every entity of a Wi-Fi vent goes unavailable when a cloud poll fails.
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates:
+    status: done
+    comment: |
+      PARALLEL_UPDATES is 0 everywhere. A Bluetooth vent queues its own commands. A
+      cloud write reads the whole record, merges the change and sends it back, so the
+      cloud coordinator holds one lock across that for every platform.
+  reauthentication-flow:
+    status: done
+    comment: |
+      For Wi-Fi vents, the only entries with credentials. A refused login at setup
+      asks right away. Once loaded, it takes 3 refused polls in a row, since which
+      refusal codes mean a wrong password isn't known.
+  test-coverage: done
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery-update-info:
+    status: exempt
+    comment: |
+      Discovery is over Bluetooth and the vent's static Bluetooth address is the
+      unique ID, so a discovery has nothing to update.
+  discovery: done
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: Each config entry is a single vent.
+  entity-category:
+    status: done
+    comment: |
+      Settings numbers and selects are config and Refresh Settings is diagnostic. The
+      switches (Display, Auto High and Low Trigger, Touch Sound, Child Lock) get no
+      category. They had none in 2.3.2, and a category would drop them from actions
+      aimed at an area or device.
+  entity-device-class:
+    status: done
+    comment: |
+      Temperatures, humidity, VPD (pressure), the louvers and the open sensor have
+      device classes.
+      Current Speed is a 0-10 level with no matching class. A Bluetooth vent's
+      triggers and calibration are shown in the unit the vent itself is set to (its
+      Temperature Unit select), so they don't take the temperature class, which would
+      have Home Assistant convert them to its own unit.
+  entity-disabled-by-default: done
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow:
+    status: done
+    comment: |
+      Wi-Fi vents can be moved to another AC Infinity account. A Bluetooth vent has
+      nothing to reconfigure: its address is what identifies it.
+  repair-issues:
+    status: done
+    comment: Raised while a Wi-Fi vent is missing from its AC Infinity account.
+  stale-devices:
+    status: exempt
+    comment: Each config entry is a single vent; removing the entry removes it.
+
+  # Platinum
+  async-dependency: done
+  inject-websession:
+    status: done
+    comment: |
+      The AC Infinity cloud client uses Home Assistant's shared aiohttp session.
+      ac-infinity-ble only talks Bluetooth.
+  strict-typing: done

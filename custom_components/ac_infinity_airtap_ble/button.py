@@ -1,54 +1,34 @@
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.entity import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import slugify
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DEVICE_MODEL, DOMAIN, MANUFACTURER
-from .coordinator import (ACInfinityDataUpdateCoordinator,
-                          ActiveBluetoothCoordinatorEntity)
-from .device import ACInfinityDevice
-from .models import ACInfinityData
+from .entity import ACInfinityEntity
+from .models import ACInfinityConfigEntry, ACInfinityData
+
+# The vent queues its own commands (see ACInfinityDevice._command_turn).
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    entry: ACInfinityConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    data: ACInfinityData = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([ACInfinityRefreshButton(data.coordinator, data.device, "Refresh Settings")])
+    data = entry.runtime_data
+    if isinstance(data, ACInfinityData):
+        async_add_entities(
+            [ACInfinityRefreshButton(data.coordinator, data.device, "refresh_settings")]
+        )
 
 
-class ACInfinityRefreshButton(
-    ActiveBluetoothCoordinatorEntity[ACInfinityDataUpdateCoordinator], ButtonEntity
-):
+class ACInfinityRefreshButton(ACInfinityEntity, ButtonEntity):
     """Connect once to read the vent's settings. Nothing polls them."""
 
-    _attr_has_entity_name = True
-    _attr_icon = "mdi:refresh"
-
-    def __init__(
-        self,
-        coordinator: ACInfinityDataUpdateCoordinator,
-        device: ACInfinityDevice,
-        name: str,
-    ) -> None:
-        super().__init__(coordinator)
-        self._device = device
-        self._attr_name = name
-        self._attr_unique_id = f"{self._device.address}_{slugify(name)}"
-        self._attr_device_info = DeviceInfo(
-            name=device.name,
-            model=DEVICE_MODEL[device.state.type],
-            manufacturer=MANUFACTURER,
-            sw_version=str(device.state.version),
-            connections={(dr.CONNECTION_BLUETOOTH, device.address)},
-        )
+    _attr_translation_key = "refresh_settings"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     async def async_press(self) -> None:
         await self._device.refresh_settings()

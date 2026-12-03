@@ -7,12 +7,11 @@ from typing import Any
 
 from homeassistant.components import bluetooth
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_ADDRESS, CONF_EMAIL, CONF_PASSWORD, CONF_SERVICE_DATA
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN
-from .models import ACInfinityCloudData, ACInfinityData
+from .models import ACInfinityCloudData, ACInfinityConfigEntry, ACInfinityData
 
 # The cloud login, anything in a cloud reply that could identify the account, and the
 # vent's Matter pairing code (getDevSetting returns it), which would let anyone pair it.
@@ -23,7 +22,9 @@ TO_REDACT = {
 
 
 def _as_dict(value: Any) -> Any:
-    return dataclasses.asdict(value) if dataclasses.is_dataclass(value) else value
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return dataclasses.asdict(value)
+    return value
 
 
 def _advertisement(
@@ -44,12 +45,11 @@ def _advertisement(
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: ACInfinityConfigEntry
 ) -> dict[str, Any]:
     address = entry.data[CONF_ADDRESS].upper()
-    data: ACInfinityData | ACInfinityCloudData | None = hass.data.get(DOMAIN, {}).get(
-        entry.entry_id
-    )
+    # An entry that failed to set up has no runtime data, and is when diagnostics help most.
+    data = entry.runtime_data if entry.state is ConfigEntryState.LOADED else None
     return {
         "entry_data": async_redact_data(
             {**entry.data, CONF_SERVICE_DATA: _as_dict(entry.data.get(CONF_SERVICE_DATA))},

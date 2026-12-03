@@ -21,8 +21,9 @@
   "loggers": [
     "ac_infinity_ble"
   ],
+  "quality_scale": "platinum",
   "requirements": [
     "ac-infinity-ble==0.4.3"
   ],
-  "version": "2.3.2"
+  "version": "3.0.0"
 }
