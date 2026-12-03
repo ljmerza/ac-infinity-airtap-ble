@@ -3,8 +3,7 @@
 <p align="center">
 <img src="https://img.shields.io/github/stars/ljmerza/ac-infinity-airtap-ble?style=for-the-badge&label=Stars&color=orange" alt="Stars">
 <a href="https://github.com/ljmerza/ac-infinity-airtap-ble/releases/latest"><img src="https://img.shields.io/github/v/release/ljmerza/ac-infinity-airtap-ble?style=for-the-badge&color=purple" alt="Version"></a>
-<a href="https://github.com/ljmerza/ac-infinity-airtap-ble/actions/workflows/lint.yml"><img src="https://img.shields.io/github/actions/workflow/status/ljmerza/ac-infinity-airtap-ble/lint.yml?style=for-the-badge&label=Lint" alt="Lint"></a>
-<a href="https://github.com/ljmerza/ac-infinity-airtap-ble/actions/workflows/validate.yml"><img src="https://img.shields.io/github/actions/workflow/status/ljmerza/ac-infinity-airtap-ble/validate.yml?style=for-the-badge&label=Validate" alt="Validate"></a>
+<a href="https://github.com/ljmerza/ac-infinity-airtap-ble/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ljmerza/ac-infinity-airtap-ble/ci.yml?style=for-the-badge&label=CI" alt="CI"></a>
 <a href="https://github.com/ljmerza/ac-infinity-airtap-ble/blob/main/LICENSE"><img src="https://img.shields.io/github/license/ljmerza/ac-infinity-airtap-ble?style=for-the-badge&label=License&color=green" alt="License"></a>
 </p>
 
@@ -277,6 +276,24 @@ login and the vent's Matter pairing code are left out.
 
 Nothing on the vent changes. Auto mode triggers stay stored on the vent and keep running,
 and a Wi-Fi AirTap stays on your AC Infinity account.
+
+## Development
+
+CI runs the tests on Python 3.14 against the oldest Home Assistant `hacs.json` allows
+(`requirements_test_min.txt`) and the newest one the tests support (`requirements_test.txt`),
+along with Ruff, mypy, hassfest and the HACS check. To run the newest one locally
+
+```bash
+uv venv -p 3.14 .venv && uv pip install --python .venv/bin/python -r requirements_test.txt
+.venv/bin/pytest --cov && .venv/bin/mypy
+```
+
+To release, bump `version` in `custom_components/ac_infinity_airtap_ble/manifest.json` and add
+a `## X.Y.Z` section to `CHANGELOG.md`. Once that's merged, tag the merge commit `vX.Y.Z` and
+push the tag. The release workflow checks the tag matches the manifest, runs the tests, then
+publishes the release with that changelog section as its notes. Beta tags like
+`v3.1.0-beta.1` don't trigger it, so those are still made by hand with
+`gh release create --prerelease`.
 
 ## Credits
 

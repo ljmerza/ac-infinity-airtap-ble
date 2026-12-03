@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    # Beta tags (v3.1.0-beta.1) don't match: they stay manual pre-releases, since
+    # the reusable release publishes every tag as a full release.
+    tags: ["v*", "!v*-*"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Releases are titled "AC Infinity AirTap (BLE) 3.0.0", without the tag's "v".
+  title:
+    name: Release title
+    runs-on: ubuntu-latest
+    outputs:
+      title: ${{ steps.title.outputs.title }}
+    steps:
+      - id: title
+        env:
+          TAG: ${{ github.ref_name }}
+        run: echo "title=AC Infinity AirTap (BLE) ${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: title
+    permissions:
+      contents: write
+    # misc-actions ref: switch to @v2 once it is tagged.
+    uses: ljmerza/misc-actions/.github/workflows/ha-integration-release.yml@v2
+    with:
+      title: ${{ needs.title.outputs.title }}
+      test-matrix: >-
+        [{"name": "2026.9", "requirements-file": "requirements_test_min.txt"},
+         {"name": "2026.12", "requirements-file": "requirements_test.txt"}]
