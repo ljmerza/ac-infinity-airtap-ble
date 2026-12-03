@@ -3,16 +3,25 @@
 ## Unreleased
 
 - When AC Infinity refuses a Wi-Fi AirTap's saved login, Home Assistant now asks you to
-  sign in again instead of retrying forever. **Reconfigure** moves a Wi-Fi AirTap to
-  another AC Infinity account, or picks it up again after it was removed and added back
-  in the app.
+  sign in again instead of retrying forever. Once the vent is running it waits for three
+  refused polls in a row first, so a short cloud hiccup doesn't. **Reconfigure** moves a
+  Wi-Fi AirTap to another AC Infinity account, or picks it up again after it was removed
+  and added back in the app.
 - A repair shows when a Wi-Fi AirTap is no longer on its AC Infinity account.
-- Bluetooth AirTap controls go unavailable along with the sensors when no adapter or
-  proxy that can connect hears the vent, since a command can't reach it then. The log
-  says when the vent drops off and when it's back.
-- Settings are in the device page's configuration section, Refresh Settings is under
-  diagnostics, and Temperature Calibration starts disabled on newly added vents. Entity
-  IDs and names don't change.
+- The log says when a Bluetooth AirTap drops off and when it's back. Its controls stay
+  available like before, so a command can still try to connect.
+- Settings (Off Speed, the Auto temperatures and transition, Temperature Calibration, Temp
+  AI Threshold, Display Brightness, Temperature Unit, Vent Behavior) are in the device
+  page's configuration section, Refresh Settings is under diagnostics, and Temperature
+  Calibration starts disabled on newly added vents. Entity IDs and names don't change.
+  **Breaking:** Home Assistant leaves these out of actions aimed at an area, floor or
+  device, so an automation that sets one that way needs its entity ID listed instead. The switches (Display, Auto High and Low Trigger, Touch Sound, Child
+  Lock), Mode and the Cool and Heat triggers stay where they were.
+- The VPD sensor of older AC Infinity controllers is called VPD and uses the pressure
+  device class. It was named Atmospheric pressure before. Its entity ID doesn't change.
+- Changes sent to a Wi-Fi AirTap at the same time, like Mode and Cool Trigger from one
+  automation, now go one after the other. Each one sends the vent's whole record back, so
+  before, one could carry the other's old value.
 - Entity names, icons and errors come from translations, and setup fields have
   descriptions.
 - Removing or reloading a vent's entry now unloads it properly and drops any open

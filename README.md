@@ -107,6 +107,8 @@ find the vent.
 There are no options after setup. The vent's settings are entities on its device.
 
 If AC Infinity stops accepting the saved login, Home Assistant asks you to sign in again.
+Once the vent is running that takes three refused polls in a row, about a minute, so a short
+cloud hiccup doesn't.
 To move a Wi-Fi AirTap to another AC Infinity account, or after removing it and adding it
 back in the app, open it under **Settings** > **Devices & services** and pick
 **Reconfigure**. Bluetooth AirTaps have nothing to reconfigure, since their address is what
@@ -213,7 +215,9 @@ automation:
 - A failed connection can leave a vent not advertising until it's power cycled. The
   integration only connects to send a command for that reason.
 - While the AC Infinity app is open it can hold the vent's Bluetooth connection, and the
-  vent stops advertising. Its entities go unavailable until the app lets go.
+  vent stops advertising. Its sensors go unavailable until the app lets go.
+- A Bluetooth AirTap's controls stay available when it stops advertising, so a command can
+  still try to connect. If it can't reach the vent it fails with an error.
 - The AirTap T4 has no humidity sensor.
 - Wi-Fi AirTaps need the AC Infinity cloud and an internet connection. They don't take
   commands over Bluetooth.
@@ -238,12 +242,12 @@ logger:
   address by hand.
 - A Wi-Fi AirTap doesn't need Bluetooth. Pick **Sign in to AC Infinity** instead.
 
-### Entities are unavailable
+### Sensors are unavailable
 
 No Bluetooth adapter or proxy that can connect has heard the vent recently, so a command
-couldn't reach it either. Check the proxy is in range and has a free connection slot, close
-the AC Infinity app, and power cycle the vent if it still doesn't come back. The log says
-when the vent drops off and when it's back.
+probably can't reach it either, even though the controls still show. Check the proxy is in
+range and has a free connection slot, close the AC Infinity app, and power cycle the vent if
+it still doesn't come back. The log says when the vent drops off and when it's back.
 
 ### "Couldn't reach the vent" or a failed command
 

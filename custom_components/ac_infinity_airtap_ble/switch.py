@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.const import STATE_OFF, STATE_ON, EntityCategory
+from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -11,11 +11,11 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .cloud import ID_CHILD_LOCK, IDS_SETTINGS
 from .coordinator import ACInfinityDataUpdateCoordinator
 from .device import ACInfinityDevice
-from .entity import ACInfinityEntity, CloudEntity
+from .entity import ACInfinityControlEntity, CloudEntity
 from .models import ACInfinityCloudData, ACInfinityConfigEntry
 
-# The vent queues its own commands (see ACInfinityDevice._command_turn), and each cloud
-# write is a single request.
+# The vent queues its own commands (see ACInfinityDevice._command_turn), and the cloud
+# coordinator holds a lock across each read, merge and write (AirtapCloudCoordinator._write_lock).
 PARALLEL_UPDATES = 0
 
 # Device settings a type 48 vent keeps in the cloud: (key, field, ids).
@@ -51,11 +51,10 @@ async def async_setup_entry(
     )
 
 
-class ACInfinityDisplaySwitch(ACInfinityEntity, SwitchEntity, RestoreEntity):
+class ACInfinityDisplaySwitch(ACInfinityControlEntity, SwitchEntity, RestoreEntity):
     """Toggle the AirTap's on-unit display (cmd-3 setting key 0x21)."""
 
     _attr_translation_key = "display"
-    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
         self,
@@ -158,8 +157,6 @@ class ACInfinityAutoLowSwitch(ACInfinityDisplaySwitch):
 
 class CloudSwitch(CloudEntity, SwitchEntity):
     """An on/off device setting of a type 48 vent, through the AC Infinity cloud."""
-
-    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
         self, data: ACInfinityCloudData, key: str, field: str, ids: list[int]

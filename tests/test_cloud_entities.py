@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -22,7 +23,7 @@ from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.ac_infinity_airtap_ble.cloud import CLOUD_HOST
+from custom_components.ac_infinity_airtap_ble.cloud import CLOUD_HOST, ID_COOL_TRIGGER, ID_MODE
 from custom_components.ac_infinity_airtap_ble.coordinator import AirtapCloudCoordinator
 
 from . import CLOUD_ADDRESS, cloud_device, cloud_mode, cloud_settings
@@ -88,9 +89,12 @@ async def test_entities_keep_their_ids(
     calibration = entity_registry.async_get("number.office_vent_temperature_calibration")
     assert calibration.disabled_by is er.RegistryEntryDisabler.INTEGRATION
     assert calibration.original_name == "Temperature Calibration"
-    assert entity_registry.async_get("switch.office_vent_child_lock").entity_category is (
+    assert entity_registry.async_get("select.office_vent_vent_behavior").entity_category is (
         EntityCategory.CONFIG
     )
+    # Switches get no category, so actions aimed at an area or device still reach them.
+    for switch in ("display", "touch_sound", "child_lock"):
+        assert entity_registry.async_get(f"switch.office_vent_{switch}").entity_category is None
     [device] = dr.async_entries_for_config_entry(device_registry, setup_cloud.entry_id)
     assert device.connections == {(dr.CONNECTION_BLUETOOTH, CLOUD_ADDRESS)}
     assert (device.name, device.model, device.sw_version) == ("Office Vent", "Airtap AI", "1.2.3")
@@ -195,6 +199,30 @@ async def test_settings_commands(
     await _call(hass, "switch", SERVICE_TURN_ON, "switch.office_vent_child_lock")
     await _call(hass, "switch", SERVICE_TURN_OFF, "switch.office_vent_child_lock")
     assert _writes(aioclient_mock)[-1]["ids"] == "[35]"
+
+
+async def test_writes_at_once_keep_each_other(
+    hass: HomeAssistant,
+    setup_cloud: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each write sends the whole record back, so a second one waits for the first."""
+    coordinator: AirtapCloudCoordinator = setup_cloud.runtime_data.coordinator
+    write = coordinator.cloud.write
+
+    async def slow_write(ids: list[int], params: dict[str, str]) -> None:
+        await asyncio.sleep(0)  # the other write reads and merges here without the lock
+        await write(ids, params)
+
+    monkeypatch.setattr(coordinator.cloud, "write", slow_write)
+    await asyncio.gather(
+        coordinator.set_control(ID_MODE, atType=3),
+        coordinator.set_control(ID_COOL_TRIGGER, targetTempF=70, targetTemp=21),
+    )
+    mode, cool = _writes(aioclient_mock)[-2:]
+    assert (mode["ids"], mode["atType"]) == ("[16]", "3")
+    assert (cool["ids"], cool["targetTempF"], cool["atType"]) == ("[19]", "70", "3")
 
 
 async def test_calibration(

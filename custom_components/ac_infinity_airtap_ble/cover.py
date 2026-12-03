@@ -19,7 +19,8 @@ from .cloud import ID_POWER, ID_VENT_BEHAVIOR
 from .entity import CloudEntity
 from .models import ACInfinityCloudData, ACInfinityConfigEntry
 
-# Cloud writes don't need limiting: each one is a single request.
+# The cloud coordinator holds a lock across each read, merge and write
+# (AirtapCloudCoordinator._write_lock).
 PARALLEL_UPDATES = 0
 
 # How long to show "closing"/"opening" before trusting the reported louver state again.

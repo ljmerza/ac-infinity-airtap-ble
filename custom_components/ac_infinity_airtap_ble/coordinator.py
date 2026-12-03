@@ -31,6 +31,10 @@ from .const import DOMAIN
 from .device import ACInfinityDevice
 
 DEVICE_STARTUP_TIMEOUT = 30
+# Polls in a row the cloud has to refuse the login before a loaded entry asks to sign in
+# again. Which refusal codes mean a wrong password isn't known, so one refusal on its own
+# could be the cloud having a bad moment.
+LOGIN_REFUSALS_BEFORE_REAUTH = 3
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -183,14 +187,27 @@ class AirtapCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Changes sent but maybe not in the cloud's records yet: field -> (value, until).
         # The cloud takes about 20 s to reflect a write, so reads in between are stale.
         self._pending: dict[str, tuple[Any, float]] = {}
+        # A write reads the whole record, merges the change in and sends it all back, so
+        # two at once (Mode and Cool Trigger from one automation) could each send the
+        # other's old value. Mode records carry devSetting too, so one lock covers both.
+        self._write_lock = asyncio.Lock()
+        self._login_refusals = 0
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
             devices = await self.cloud.devices()
         except CloudAuthError as err:
-            raise ConfigEntryAuthFailed(
+            self._login_refusals += 1
+            # At setup nothing has worked yet, so ask right away.
+            if self.data is None or self._login_refusals >= LOGIN_REFUSALS_BEFORE_REAUTH:
+                raise ConfigEntryAuthFailed(
+                    translation_domain=DOMAIN,
+                    translation_key="invalid_auth",
+                    translation_placeholders={"error": str(err)},
+                ) from err
+            raise UpdateFailed(
                 translation_domain=DOMAIN,
-                translation_key="invalid_auth",
+                translation_key="login_refused",
                 translation_placeholders={"error": str(err)},
             ) from err
         except CloudError as err:
@@ -199,6 +216,7 @@ class AirtapCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_key="cloud_update_failed",
                 translation_placeholders={"error": str(err)},
             ) from err
+        self._login_refusals = 0
         device = next((d for d in devices if str(d.get("devId")) == self.dev_id), None)
         issue_id = device_not_in_account_issue_id(self.config_entry)
         if device is None:
@@ -269,19 +287,22 @@ class AirtapCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         it all back. The cloud reflects the change about 20 s later, so it's shown right away
         and the next poll picks up the vent's own values.
         """
-        try:
-            if (record := await self.cloud.mode_settings(self.dev_id)) is not None:
-                self._mode = record
-        except CloudError as err:
-            _LOGGER.debug("%s: reading the mode before a write failed: %s", self.name, err)
-        merged = {**self.mode, **changes}
-        merged.setdefault("devId", self.dev_id)
-        merged["port"] = 0
-        await self.cloud.write(
-            [field_id],
-            record_params(merged, skip_clamp="devLtf" if field_id == ID_AI_THRESHOLD else None),
-        )
-        self._remember(changes)
+        async with self._write_lock:
+            try:
+                if (record := await self.cloud.mode_settings(self.dev_id)) is not None:
+                    self._mode = record
+            except CloudError as err:
+                _LOGGER.debug("%s: reading the mode before a write failed: %s", self.name, err)
+            merged = {**self.mode, **changes}
+            merged.setdefault("devId", self.dev_id)
+            merged["port"] = 0
+            await self.cloud.write(
+                [field_id],
+                record_params(
+                    merged, skip_clamp="devLtf" if field_id == ID_AI_THRESHOLD else None
+                ),
+            )
+            self._remember(changes)
         self.async_set_updated_data(dict(self.data or {}))
 
     async def set_setting(self, field_ids: list[int], **changes: Any) -> None:
@@ -289,14 +310,15 @@ class AirtapCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Reads the settings fresh and sends them all back with the change.
         """
-        try:
-            if (record := await self.cloud.device_settings(self.dev_id)) is not None:
-                self._settings = record
-        except CloudError as err:
-            _LOGGER.debug("%s: reading settings before a write failed: %s", self.name, err)
-        merged = {**self.settings, **changes}
-        merged.setdefault("devId", self.dev_id)
-        merged["port"] = 0
-        await self.cloud.write(field_ids, record_params(merged))
-        self._remember(changes)
+        async with self._write_lock:
+            try:
+                if (record := await self.cloud.device_settings(self.dev_id)) is not None:
+                    self._settings = record
+            except CloudError as err:
+                _LOGGER.debug("%s: reading settings before a write failed: %s", self.name, err)
+            merged = {**self.settings, **changes}
+            merged.setdefault("devId", self.dev_id)
+            merged["port"] = 0
+            await self.cloud.write(field_ids, record_params(merged))
+            self._remember(changes)
         self.async_set_updated_data(dict(self.data or {}))

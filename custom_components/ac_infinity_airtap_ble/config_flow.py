@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from ac_infinity_ble.const import MANUFACTURER_ID
 
@@ -33,12 +33,12 @@ from .const import BLEAK_EXCEPTIONS, CONF_CLOUD, CONF_DEV_ID, DOMAIN, TYPE_AIRTA
 from .device import ACInfinityDevice, DeviceInfoEx
 from .legacy import async_adopt_legacy_entry, async_find_legacy_entry
 
-if TYPE_CHECKING:
-    # Home Assistant 2026.10 swapped voluptuous for probatio and installs it under the
-    # voluptuous name, so check against what the flow manager is typed with.
+try:
+    # Home Assistant 2026.10 builds its flow schemas with probatio. Older versions, back
+    # to hacs.json's minimum, only have voluptuous.
     import probatio as vol
-else:
-    import voluptuous as vol
+except ImportError:  # pragma: no cover - Home Assistant before 2026.10
+    import voluptuous as vol  # type: ignore[no-redef]  # noqa: TID251
 
 _LOGGER = logging.getLogger(__name__)
 

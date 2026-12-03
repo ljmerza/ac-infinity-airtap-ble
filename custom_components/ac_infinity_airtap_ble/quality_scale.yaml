@@ -19,7 +19,9 @@ rules:
     status: done
     comment: |
       ac-infinity-ble is MIT licensed, published on PyPI and developed in the open at
-      hunterjm/ac-infinity-ble.
+      hunterjm/ac-infinity-ble. One gap: 0.4.3 imports async_timeout without declaring
+      it, and works because Home Assistant installs it. The tests pin the version in
+      Home Assistant's package constraints. The fix belongs in the library.
   docs-actions:
     status: exempt
     comment: No custom actions.
@@ -50,16 +52,31 @@ rules:
   action-exceptions: done
   config-entry-unloading: done
   docs-configuration-parameters:
-    status: done
-    comment: There is no options flow; the README says so and covers reconfigure.
+    status: exempt
+    comment: No options flow.
   docs-installation-parameters: done
-  entity-unavailable: done
+  entity-unavailable:
+    status: done
+    comment: |
+      Sensors of a Bluetooth vent go unavailable when no adapter or proxy that can
+      connect hears it, and every entity of a Wi-Fi vent goes unavailable when a cloud
+      poll fails. A Bluetooth vent's controls stay available on purpose, as they were
+      in 2.3.2: its advertisements lapse while it still answers a connection, and a
+      command that can't reach it raises an error.
   integration-owner: done
   log-when-unavailable: done
-  parallel-updates: done
+  parallel-updates:
+    status: done
+    comment: |
+      PARALLEL_UPDATES is 0 everywhere. A Bluetooth vent queues its own commands. A
+      cloud write reads the whole record, merges the change and sends it back, so the
+      cloud coordinator holds one lock across that for every platform.
   reauthentication-flow:
     status: done
-    comment: For Wi-Fi vents, the only entries with credentials.
+    comment: |
+      For Wi-Fi vents, the only entries with credentials. A refused login at setup
+      asks right away. Once loaded, it takes 3 refused polls in a row, since which
+      refusal codes mean a wrong password isn't known.
   test-coverage: done
 
   # Gold
@@ -81,11 +98,18 @@ rules:
   dynamic-devices:
     status: exempt
     comment: Each config entry is a single vent.
-  entity-category: done
+  entity-category:
+    status: done
+    comment: |
+      Settings numbers and selects are config and Refresh Settings is diagnostic. The
+      switches (Display, Auto High and Low Trigger, Touch Sound, Child Lock) get no
+      category. They had none in 2.3.2, and a category would drop them from actions
+      aimed at an area or device.
   entity-device-class:
     status: done
     comment: |
-      Temperatures, humidity, the louvers and the open sensor have device classes.
+      Temperatures, humidity, VPD (pressure), the louvers and the open sensor have
+      device classes.
       Current Speed is a 0-10 level with no matching class. A Bluetooth vent's
       triggers and calibration are shown in the unit the vent itself is set to (its
       Temperature Unit select), so they don't take the temperature class, which would

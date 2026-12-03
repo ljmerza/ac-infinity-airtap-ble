@@ -86,6 +86,9 @@ async def test_entities_keep_their_ids(
     assert calibration.entity_category is EntityCategory.CONFIG
     refresh = entity_registry.async_get("button.airtap_refresh_settings")
     assert refresh.entity_category is EntityCategory.DIAGNOSTIC
+    # Switches get no category, so actions aimed at an area or device still reach them.
+    for switch in ("display", "auto_high_trigger", "auto_low_trigger"):
+        assert entity_registry.async_get(f"switch.airtap_{switch}").entity_category is None
 
 
 async def test_sensors(hass: HomeAssistant, setup_ble: MockConfigEntry) -> None:
@@ -102,7 +105,33 @@ async def test_controller_sensors(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.airtap_humidity") is not None
-    assert hass.states.get("sensor.airtap_atmospheric_pressure") is not None
+    vpd = hass.states.get("sensor.airtap_vpd")
+    assert vpd.name == "AirTap VPD"
+    assert vpd.attributes["device_class"] == "pressure"
+
+
+async def test_vpd_keeps_its_entity_id(
+    hass: HomeAssistant,
+    fake_bluetooth: FakeBluetooth,
+    mock_connection: dict[str, AsyncMock],
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """2.3.2 named VPD after the atmospheric pressure class. Its entity ID stays."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=ADDRESS, data=ble_entry_data(7, 3))
+    entry.add_to_hass(hass)
+    entity_registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{ADDRESS}_vpd",
+        config_entry=entry,
+        suggested_object_id="airtap_atmospheric_pressure",
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entity_registry.async_get_entity_id("sensor", DOMAIN, f"{ADDRESS}_vpd") == (
+        "sensor.airtap_atmospheric_pressure"
+    )
+    assert hass.states.get("sensor.airtap_atmospheric_pressure").name == "AirTap VPD"
 
 
 async def test_fan(
@@ -261,15 +290,17 @@ async def test_availability_follows_bluetooth(
     info = service_info(data=manufacturer_data())
     fake_bluetooth.lose(info)
     await hass.async_block_till_done()
-    assert hass.states.get(FAN).state == STATE_UNAVAILABLE
     assert hass.states.get("sensor.airtap_temperature").state == STATE_UNAVAILABLE
+    # Controls stay available, so a command can still try to connect.
+    for control in (FAN, "switch.airtap_display", "number.airtap_off_speed", "button.airtap_refresh_settings"):
+        assert hass.states.get(control).state != STATE_UNAVAILABLE
     assert caplog.text.count("is unavailable") == 1
     fake_bluetooth.lose(info)  # logged once only
     assert caplog.text.count("is unavailable") == 1
 
     fake_bluetooth.advertise(info)
     await hass.async_block_till_done()
-    assert hass.states.get(FAN).state != STATE_UNAVAILABLE
+    assert hass.states.get("sensor.airtap_temperature").state != STATE_UNAVAILABLE
     assert caplog.text.count("reachable over Bluetooth again") == 1
 
 

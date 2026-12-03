@@ -177,6 +177,9 @@
             },
             "current_speed": {
                 "name": "Current Speed"
+            },
+            "vpd": {
+                "name": "VPD"
             }
         },
         "switch": {
@@ -215,6 +218,9 @@
         },
         "invalid_auth": {
             "message": "AC Infinity refused the saved login: {error}"
+        },
+        "login_refused": {
+            "message": "AC Infinity refused the saved login, trying again on the next poll: {error}"
         },
         "refresh_connect_failed": {
             "message": "{name}: failed to connect to read settings: {error}"

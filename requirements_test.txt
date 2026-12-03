@@ -2,8 +2,9 @@
 #   uv venv -p 3.14 .venv && uv pip install --python .venv/bin/python -r requirements_test.txt
 pytest-homeassistant-custom-component==0.13.375
 ac-infinity-ble==0.4.3
-# ac-infinity-ble imports async_timeout without declaring it.
-async-timeout==5.0.1
+# ac-infinity-ble imports async_timeout without declaring it. Pinned to the version in
+# Home Assistant's package_constraints.txt, so the tests run what production does.
+async-timeout==4.0.3
 # What Home Assistant 2026.10's bluetooth and usb integrations pin. The tests load them.
 aiousbwatcher==1.1.2
 bleak==3.0.2

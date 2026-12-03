@@ -96,7 +96,7 @@ async def test_login_refused(hass: HomeAssistant, aioclient_mock: AiohttpClientM
     aioclient_mock.post(
         f"{CLOUD_HOST}/api/user/appUserLogin", json={"code": 10001, "msg": "bad password"}
     )
-    with pytest.raises(CloudAuthError, match="bad password"):
+    with pytest.raises(CloudAuthError, match=r"\(10001\): bad password"):
         await AcInfinityCloud(hass, EMAIL, PASSWORD).devices()
 
 

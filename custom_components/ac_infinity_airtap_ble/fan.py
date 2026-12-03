@@ -15,7 +15,7 @@ from homeassistant.util.scaling import int_states_in_range
 from .cloud import ID_POWER, ID_SPEED, MODE_NAMES
 from .coordinator import ACInfinityDataUpdateCoordinator
 from .device import ACInfinityDevice
-from .entity import ACInfinityEntity, CloudEntity
+from .entity import ACInfinityControlEntity, CloudEntity
 from .models import ACInfinityCloudData, ACInfinityConfigEntry
 
 # The vent queues its own commands (see ACInfinityDevice._command_turn).
@@ -37,7 +37,7 @@ async def async_setup_entry(
     async_add_entities([ACInfinityFan(data.coordinator, data.device, "fan")])
 
 
-class ACInfinityFan(ACInfinityEntity, FanEntity, RestoreEntity):
+class ACInfinityFan(ACInfinityControlEntity, FanEntity, RestoreEntity):
     _attr_speed_count = int_states_in_range(SPEED_RANGE)
     _attr_supported_features = (
         FanEntityFeature.SET_SPEED

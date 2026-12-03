@@ -15,6 +15,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 
 from custom_components.ac_infinity_airtap_ble.cloud import CLOUD_HOST, POLL_INTERVAL
 from custom_components.ac_infinity_airtap_ble.const import DOMAIN
+from custom_components.ac_infinity_airtap_ble.coordinator import LOGIN_REFUSALS_BEFORE_REAUTH
 from custom_components.ac_infinity_airtap_ble.device import DeviceInfoEx
 from custom_components.ac_infinity_airtap_ble.models import ACInfinityCloudData, ACInfinityData
 
@@ -141,11 +142,36 @@ async def test_cloud_poll_refused_login_starts_reauth(
     hass: HomeAssistant, setup_cloud: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:
     entry = setup_cloud
+    coordinator = entry.runtime_data.coordinator
     mock_cloud(aioclient_mock, login={"code": 10001, "msg": "bad password"})
     # Drop the session token so the next poll has to log in.
-    entry.runtime_data.coordinator.cloud._token = None
-    await entry.runtime_data.coordinator.async_refresh()
+    coordinator.cloud._token = None
+    # One refusal could be the cloud having a bad moment, so it takes a few polls in a row.
+    for _ in range(LOGIN_REFUSALS_BEFORE_REAUTH - 1):
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert not coordinator.last_update_success
+        assert "trying again on the next poll" in str(coordinator.last_exception)
+        assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    await coordinator.async_refresh()
     await hass.async_block_till_done()
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert [flow["context"]["source"] for flow in flows] == [SOURCE_REAUTH]
+
+
+async def test_cloud_poll_login_refusal_count_resets(
+    hass: HomeAssistant, setup_cloud: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    coordinator = setup_cloud.runtime_data.coordinator
+    for _ in range(LOGIN_REFUSALS_BEFORE_REAUTH):
+        mock_cloud(aioclient_mock, login={"code": 10001, "msg": "bad password"})
+        coordinator.cloud._token = None
+        await coordinator.async_refresh()
+        assert not coordinator.last_update_success
+        # A poll that gets through in between starts the count again.
+        mock_cloud(aioclient_mock)
+        await coordinator.async_refresh()
+        assert coordinator.last_update_success
+    await hass.async_block_till_done()
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert POLL_INTERVAL.total_seconds() == 30

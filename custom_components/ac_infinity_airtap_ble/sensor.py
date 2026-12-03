@@ -96,8 +96,15 @@ class HumiditySensor(ACInfinitySensor):
 
 
 class VpdSensor(ACInfinitySensor):
+    """Vapour pressure deficit: a pressure difference, not the air pressure.
+
+    2.3.2 gave it the atmospheric pressure class, so it was named after that. An existing
+    entity keeps its entity ID; only the name changes.
+    """
+
+    _attr_translation_key = "vpd"
     _attr_native_unit_of_measurement = UnitOfPressure.KPA
-    _attr_device_class = SensorDeviceClass.ATMOSPHERIC_PRESSURE
+    _attr_device_class = SensorDeviceClass.PRESSURE
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     @callback

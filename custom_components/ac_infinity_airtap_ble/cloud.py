@@ -226,6 +226,9 @@ class AcInfinityCloud:
         if not isinstance(body, dict) or body.get("code") != 200:
             message = body.get("msg") if isinstance(body, dict) else body
             if not auth:
-                raise CloudAuthError(f"login refused: {message}")
+                # Logged with the code, so the ones that mean a wrong password can be told
+                # apart once someone sees them.
+                code = body.get("code") if isinstance(body, dict) else None
+                raise CloudAuthError(f"login refused ({code}): {message}")
             raise CloudError(f"{path.split('?')[0]}: {message}")
         return body
