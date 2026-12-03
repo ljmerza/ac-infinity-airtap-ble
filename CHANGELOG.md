@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.0.0
 
 - When AC Infinity refuses a Wi-Fi AirTap's saved login, Home Assistant now asks you to
   sign in again instead of retrying forever. Once the vent is running it waits for three
