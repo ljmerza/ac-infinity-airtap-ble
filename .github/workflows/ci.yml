@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 * * 0"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    # misc-actions ref: switch to @v2 once it is tagged.
+    uses: ljmerza/misc-actions/.github/workflows/ha-integration-ci.yml@v2
+    with:
+      # The oldest Home Assistant hacs.json allows, and the newest the tests support.
+      test-matrix: >-
+        [{"name": "2026.9", "requirements-file": "requirements_test_min.txt"},
+         {"name": "2026.12", "requirements-file": "requirements_test.txt"}]
+      ruff: true
+      ruff-version: "0.17.6"
+      mypy: true
+      mypy-requirements-file: requirements_test.txt
+    secrets: inherit
