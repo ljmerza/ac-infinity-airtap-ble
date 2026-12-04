@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import json
 from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from ac_infinity_ble import DeviceInfo
+from ac_infinity_ble import DeviceInfo, DeviceInformation, PortState
 from ac_infinity_ble.const import CallbackType
 from bleak.exc import BleakError
 from homeassistant.exceptions import HomeAssistantError
@@ -69,6 +71,24 @@ async def test_state_from_advertisement_data() -> None:
     assert device.humidity == 0
     assert device.vpd is None
     assert DeviceInfoEx.create(DeviceInfo(type=6, name="x", version=1)).name == "x"
+
+
+async def test_state_from_saved_entry_data() -> None:
+    """Entries save dataclasses.asdict of the state as JSON, nested dataclasses included."""
+    state = DeviceInfoEx(type=6, name="AirTap", version=1, ports={1: PortState(1, level=3)})
+    saved = json.loads(json.dumps(dataclasses.asdict(state)))
+    restored = DeviceInfoEx(**saved)
+    assert restored.device_information == DeviceInformation()
+    assert restored.ports[1] == PortState(1, level=3)
+
+
+async def test_unreadable_advertisement_is_ignored(device: ACInfinityDevice) -> None:
+    callback = MagicMock()
+    device.register_callback(callback)
+    info = service_info(data=manufacturer_data(device_type=10))
+    device.set_ble_device_and_advertisement_data(info.device, info.advertisement)
+    assert device.state.type == 6
+    callback.assert_not_called()
 
 
 async def test_set_speed(device: ACInfinityDevice, connection: dict[str, AsyncMock]) -> None:
@@ -166,7 +186,7 @@ async def test_auto_trigger_defaults_when_unread(
     device: ACInfinityDevice, connection: dict[str, AsyncMock]
 ) -> None:
     """A vent that reads back nothing still gets a full, valid 0x13 write."""
-    device.state.auto_high_f = 0
+    device.update_state(auto_high_f=0)
     await device.set_auto_low_enabled(True)
     assert written(connection["send"])[-1] == [
         0x13, 7, 0x04, 194, 90, 32, 0, 0, 0, 0x10, 1, WORK_TYPE_OFF,
@@ -324,14 +344,13 @@ async def test_advertisement_speed(device: ACInfinityDevice) -> None:
     assert device.temperature == 23.0
     assert device.state.current_speed is None
 
-    device.state.work_type = WORK_TYPE_ON
+    device.update_state(work_type=WORK_TYPE_ON)
     device.set_ble_device_and_advertisement_data(info.device, info.advertisement)
     assert device.state.current_speed == 4
     assert (device.speed, device.state.level_on) == (4, 4)
 
     # Off mode: the advertised speed is the off speed, so the fan stays off.
-    device.state.work_type = WORK_TYPE_OFF
-    device.state.fan = 0
+    device.update_state(work_type=WORK_TYPE_OFF, fan=0)
     device.set_ble_device_and_advertisement_data(info.device, info.advertisement)
     assert device.speed == 0
 

@@ -76,7 +76,7 @@ class ACInfinityDisplaySwitch(ACInfinityEntity, SwitchEntity, RestoreEntity):
     @callback
     def _restore(self, is_on: bool) -> None:
         if self._device.state.display_on is None:
-            self._device.state.display_on = is_on
+            self._device.update_state(display_on=is_on)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._device.set_display(True)
@@ -117,7 +117,7 @@ class ACInfinityAutoHighSwitch(ACInfinityDisplaySwitch):
     @callback
     def _restore(self, is_on: bool) -> None:
         if self._device.state.auto_high_on is None:
-            self._device.state.auto_high_on = is_on
+            self._device.update_state(auto_high_on=is_on)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._device.set_auto_high_enabled(True)
@@ -140,7 +140,7 @@ class ACInfinityAutoLowSwitch(ACInfinityDisplaySwitch):
     @callback
     def _restore(self, is_on: bool) -> None:
         if self._device.state.auto_low_on is None:
-            self._device.state.auto_low_on = is_on
+            self._device.update_state(auto_low_on=is_on)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._device.set_auto_low_enabled(True)

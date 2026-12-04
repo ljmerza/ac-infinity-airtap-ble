@@ -88,10 +88,14 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data = await async_adopt_legacy_entry(self.hass, legacy)
             return self.async_create_entry(title=legacy.title, data=data)
 
+        try:
+            device: DeviceInfoEx = parse_manufacturer_data(
+                discovery_info.advertisement.manufacturer_data[MANUFACTURER_ID]
+            )
+        except ValueError:
+            # ac-infinity-ble doesn't know this AC Infinity device type.
+            return self.async_abort(reason="not_supported")
         self._discovery_info = discovery_info
-        device: DeviceInfoEx = parse_manufacturer_data(
-            discovery_info.advertisement.manufacturer_data[MANUFACTURER_ID]
-        )
         self.context["title_placeholders"] = {"name": device.name}
         return await self.async_step_user()
 
@@ -140,11 +144,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     title=controller.name,
                     data={
                         CONF_ADDRESS: discovery_info.address,
-                        CONF_SERVICE_DATA: parse_manufacturer_data(
-                            discovery_info.advertisement.manufacturer_data[
-                                MANUFACTURER_ID
-                            ]
-                        ),
+                        # A dict, like the other entries: the dataclass itself holds
+                        # ac-infinity-ble's port map, which can't be saved as JSON.
+                        CONF_SERVICE_DATA: dataclasses.asdict(info),
                     },
                 )
 
@@ -160,6 +162,12 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     continue
                 if MANUFACTURER_ID not in discovery.advertisement.manufacturer_data:
                     continue
+                try:
+                    parse_manufacturer_data(
+                        discovery.advertisement.manufacturer_data[MANUFACTURER_ID]
+                    )
+                except ValueError:
+                    continue  # a device type ac-infinity-ble doesn't know
                 self._discovered_devices[discovery.address] = discovery
 
         # No AC Infinity (manufacturer 2306) devices advertising. Offer the two ways that

@@ -19,9 +19,8 @@ rules:
     status: done
     comment: |
       ac-infinity-ble is MIT licensed, published on PyPI and developed in the open at
-      hunterjm/ac-infinity-ble. One gap: 0.4.3 imports async_timeout without declaring
-      it, and works because Home Assistant installs it. The tests pin the version in
-      Home Assistant's package constraints. The fix belongs in the library.
+      hunterjm/ac-infinity-ble. 1.0.0 is uploaded by the repo's public CI release job
+      from the v1.0.0 tag (no PyPI attestation), and declares everything it imports.
   docs-actions:
     status: exempt
     comment: No custom actions.

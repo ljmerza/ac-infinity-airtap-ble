@@ -5,13 +5,9 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.components.diagnostics import (
-    get_diagnostics_for_config_entry,
-)
-from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from . import ADDRESS, PASSWORD, manufacturer_data, service_info
+from .common import ClientSessionGenerator, MockConfigEntry, get_diagnostics_for_config_entry
 from .conftest import FakeBluetooth
 
 BT = "homeassistant.components.bluetooth"

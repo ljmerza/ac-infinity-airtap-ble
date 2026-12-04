@@ -25,17 +25,13 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    mock_restore_cache,
-    mock_restore_cache_with_extra_data,
-)
 
 from custom_components.ac_infinity_airtap_ble.const import DOMAIN
 from custom_components.ac_infinity_airtap_ble.coordinator import ACInfinityDataUpdateCoordinator
 from custom_components.ac_infinity_airtap_ble.device import WORK_TYPE_AUTO
 
 from . import ADDRESS, ble_entry_data, manufacturer_data, service_info
+from .common import MockConfigEntry, mock_restore_cache, mock_restore_cache_with_extra_data
 from .conftest import FakeBluetooth
 
 FAN = "fan.airtap"

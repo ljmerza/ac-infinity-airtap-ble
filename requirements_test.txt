@@ -1,19 +1,13 @@
-# Test and type-check dependencies. Install into a virtualenv, e.g.
+# Test and type-check dependencies for the newest Home Assistant the tests run on. Install
+# into a virtualenv, e.g.
 #   uv venv -p 3.14 .venv && uv pip install --python .venv/bin/python -r requirements_test.txt
-pytest-homeassistant-custom-component==0.13.375
-ac-infinity-ble==0.4.3
-# ac-infinity-ble imports async_timeout without declaring it. Pinned to the version in
-# Home Assistant's package_constraints.txt, so the tests run what production does.
-async-timeout==4.0.3
-# What Home Assistant 2026.10's bluetooth and usb integrations pin. The tests load them.
-aiousbwatcher==1.1.2
+# pytest-homeassistant 2026.12.0 pins homeassistant==2026.12.0, and its bluetooth extra pins
+# what that release's bluetooth and usb integrations do. The tests load them.
+pytest-homeassistant[bluetooth]==2026.12.0
+pytest-cov==7.1.0
+ac-infinity-ble==1.0.0
+# The rest of Home Assistant 2026.12's bluetooth requirements, which the extra leaves out.
 bleak==3.0.2
-bleak-retry-connector==4.7.1
-bluetooth-adapters==2.4.0
-bluetooth-auto-recovery==1.6.4
-bluetooth-data-tools==1.29.24
-dbus-fast==5.0.22
-habluetooth==7.1.2
-serialx==1.11.0
+dbus-fast==5.2.0
 mypy==2.4.1
 ruff==0.17.6

@@ -103,7 +103,8 @@
       "no_devices_found": "[%key:common::config_flow::abort::no_devices_found%]",
       "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
       "reconfigure_successful": "[%key:common::config_flow::abort::reconfigure_successful%]",
-      "bluetooth_entry": "This vent is set up over Bluetooth, so it has no AC Infinity login to change. Its Bluetooth address is what identifies it."
+      "bluetooth_entry": "This vent is set up over Bluetooth, so it has no AC Infinity login to change. Its Bluetooth address is what identifies it.",
+      "not_supported": "This AC Infinity device isn't supported."
     }
   },
   "entity": {

@@ -103,7 +103,8 @@
             "no_devices_found": "No devices found on the network",
             "reauth_successful": "Re-authentication was successful",
             "reconfigure_successful": "Reconfiguration was successful",
-            "bluetooth_entry": "This vent is set up over Bluetooth, so it has no AC Infinity login to change. Its Bluetooth address is what identifies it."
+            "bluetooth_entry": "This vent is set up over Bluetooth, so it has no AC Infinity login to change. Its Bluetooth address is what identifies it.",
+            "not_supported": "This AC Infinity device isn't supported."
         }
     },
     "entity": {

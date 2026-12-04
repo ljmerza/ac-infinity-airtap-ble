@@ -5,6 +5,9 @@
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# pytest-homeassistant asks for this, so Home Assistant installs its httpx alias before
+# respx is imported.
+addopts = "-p no:respx"
 
 [tool.coverage.run]
 source = ["custom_components.ac_infinity_airtap_ble"]
@@ -20,8 +23,3 @@ strict = true
 files = ["custom_components/ac_infinity_airtap_ble"]
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-self", "truthy-iterable"]
-
-# These re-export names without __all__ in Home Assistant 2026.10. 2026.11 adds it.
-[[tool.mypy.overrides]]
-module = ["homeassistant.components.binary_sensor", "homeassistant.components.fan"]
-implicit_reexport = true

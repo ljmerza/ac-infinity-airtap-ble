@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.ac_infinity_airtap_ble.cloud import (
     CLOUD_HOST,
@@ -18,6 +17,7 @@ from custom_components.ac_infinity_airtap_ble.cloud import (
 )
 
 from . import CLOUD_ADDRESS, CLOUD_MAC, DEV_ID, EMAIL, PASSWORD, cloud_device, cloud_mode
+from .common import AiohttpClientMocker
 from .conftest import mock_cloud
 
 
