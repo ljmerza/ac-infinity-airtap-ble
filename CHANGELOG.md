@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0
+
+- Needs Home Assistant 2026.9 or newer. The ac-infinity-ble library is now 1.0.0, which
+  needs the Bluetooth libraries Home Assistant ships from 2026.9 on.
+- An AC Infinity device the library doesn't recognize isn't offered for setup anymore.
+
 ## 3.0.0
 
 - When AC Infinity refuses a Wi-Fi AirTap's saved login, Home Assistant now asks you to
