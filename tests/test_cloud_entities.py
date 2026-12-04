@@ -20,13 +20,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.ac_infinity_airtap_ble.cloud import CLOUD_HOST, ID_COOL_TRIGGER, ID_MODE
 from custom_components.ac_infinity_airtap_ble.coordinator import AirtapCloudCoordinator
 
 from . import CLOUD_ADDRESS, cloud_device, cloud_mode, cloud_settings
+from .common import AiohttpClientMocker, MockConfigEntry
 from .conftest import mock_cloud
 
 FAN = "fan.office_vent"

@@ -11,12 +11,11 @@ import pytest
 from bleak.backends.device import BLEDevice
 from homeassistant.components.bluetooth import BluetoothChange, BluetoothServiceInfoBleak
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.ac_infinity_airtap_ble.cloud import CLOUD_HOST
 from custom_components.ac_infinity_airtap_ble.const import DOMAIN
 
+from .common import AiohttpClientMocker, MockConfigEntry
 from . import (
     ADDRESS,
     CLOUD_ADDRESS,

@@ -12,8 +12,6 @@ from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER
 from homeassistant.const import CONF_ADDRESS, CONF_EMAIL, CONF_PASSWORD, CONF_SERVICE_DATA
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.ac_infinity_airtap_ble.cloud import CLOUD_HOST
 from custom_components.ac_infinity_airtap_ble.const import (
@@ -37,9 +35,10 @@ from . import (
     manufacturer_data,
     service_info,
 )
+from .common import AiohttpClientMocker, MockConfigEntry
 from .conftest import FakeBluetooth, mock_cloud
 
-DEVICE = "custom_components.ac_infinity_airtap_ble.config_flow.ACInfinityDevice"
+DEVICE ="custom_components.ac_infinity_airtap_ble.config_flow.ACInfinityDevice"
 LOGIN = {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
 CLOUD_INFO = service_info(
     CLOUD_ADDRESS,

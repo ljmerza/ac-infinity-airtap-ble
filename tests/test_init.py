@@ -10,8 +10,6 @@ from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import CONF_SERVICE_DATA
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.ac_infinity_airtap_ble.cloud import CLOUD_HOST, POLL_INTERVAL
 from custom_components.ac_infinity_airtap_ble.const import DOMAIN
@@ -20,6 +18,7 @@ from custom_components.ac_infinity_airtap_ble.device import DeviceInfoEx
 from custom_components.ac_infinity_airtap_ble.models import ACInfinityCloudData, ACInfinityData
 
 from . import ADDRESS, ble_entry_data, cloud_device
+from .common import AiohttpClientMocker, MockConfigEntry, async_fire_time_changed
 from .conftest import FakeBluetooth, mock_cloud
 
 
