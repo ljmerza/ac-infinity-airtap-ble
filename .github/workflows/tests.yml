@@ -8,8 +8,13 @@ on:
 
 jobs:
   pytest:
-    name: Pytest and mypy
+    name: Pytest and mypy (${{ matrix.requirements }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Home Assistant hacs.json allows (2026.9.0) and the newest (2026.12.0).
+        requirements: [requirements_test_min.txt, requirements_test.txt]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -20,10 +25,11 @@ jobs:
           python-version: "3.14"
 
       - name: Install dependencies
-        run: pip install -r requirements_test.txt
+        run: pip install -r ${{ matrix.requirements }}
 
       - name: Pytest
         run: pytest --cov --cov-report=term-missing
 
       - name: Mypy (strict)
+        if: matrix.requirements == 'requirements_test.txt'
         run: mypy

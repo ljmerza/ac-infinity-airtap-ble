@@ -240,7 +240,7 @@ class ACInfinityOffSpeed(ACInfinityNumber):
     @callback
     def _restore(self, value: int, unit: str | None) -> None:
         if self._device.state.level_off is None:
-            self._device.state.level_off = value
+            self._device.update_state(level_off=value)
 
     async def async_set_native_value(self, value: float) -> None:
         await self._device.set_off_speed(int(value))
@@ -294,8 +294,7 @@ class ACInfinityTemperatureNumber(ACInfinityNumber):
             f, c = description.to_f(value), value
         else:
             f, c = value, description.to_c(value)
-        setattr(state, f"{description.field}_f", f)
-        setattr(state, f"{description.field}_c", c)
+        self._device.update_state(**{f"{description.field}_f": f, f"{description.field}_c": c})
 
     async def async_set_native_value(self, value: float) -> None:
         await self.entity_description.setter(self._device, int(value))

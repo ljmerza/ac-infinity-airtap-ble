@@ -1,0 +1,16 @@
+# Test dependencies for the oldest supported Home Assistant (hacs.json: 2026.9.0). Install
+# into a virtualenv, e.g.
+#   uv venv -p 3.14 .venv-min && uv pip install --python .venv-min/bin/python -r requirements_test_min.txt
+# pytest-homeassistant-custom-component 0.13.363 pins homeassistant==2026.9.0.
+pytest-homeassistant-custom-component==0.13.363
+ac-infinity-ble==1.0.0
+# What Home Assistant 2026.9's bluetooth and usb integrations pin. The tests load them.
+aiousbwatcher==1.1.2
+bleak==3.0.2
+bleak-retry-connector==4.7.0
+bluetooth-adapters==2.4.0
+bluetooth-auto-recovery==1.6.4
+bluetooth-data-tools==1.29.24
+dbus-fast==5.0.22
+habluetooth==6.26.11
+serialx==1.9.0

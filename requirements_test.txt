@@ -5,10 +5,7 @@
 # what that release's bluetooth and usb integrations do. The tests load them.
 pytest-homeassistant[bluetooth]==2026.12.0
 pytest-cov==7.1.0
-ac-infinity-ble==0.4.3
-# ac-infinity-ble imports async_timeout without declaring it. Pinned to the version in
-# Home Assistant's package_constraints.txt, so the tests run what production does.
-async-timeout==4.0.3
+ac-infinity-ble==1.0.0
 # The rest of Home Assistant 2026.12's bluetooth requirements, which the extra leaves out.
 bleak==3.0.2
 dbus-fast==5.2.0

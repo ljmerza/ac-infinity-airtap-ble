@@ -7,11 +7,13 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import voluptuous as vol
 from bleak.exc import BleakError
 from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER
 from homeassistant.const import CONF_ADDRESS, CONF_EMAIL, CONF_PASSWORD, CONF_SERVICE_DATA
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.json import json_bytes
 
 from custom_components.ac_infinity_airtap_ble.cloud import CLOUD_HOST
 from custom_components.ac_infinity_airtap_ble.const import (
@@ -79,7 +81,9 @@ async def test_bluetooth_discovery(hass: HomeAssistant, mock_device: Any) -> Non
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Office Vent"
     assert result["result"].unique_id == ADDRESS
-    assert as_dict(result["data"][CONF_SERVICE_DATA])["type"] == 6
+    # A dict, so the entry can be saved as JSON.
+    assert result["data"][CONF_SERVICE_DATA]["type"] == 6
+    json_bytes(result["data"])
     mock_device.stop.assert_awaited_once()
 
 
@@ -118,6 +122,17 @@ async def test_bluetooth_discovery_already_configured(
     assert result["reason"] == "already_configured"
 
 
+async def test_bluetooth_discovery_unsupported_device(hass: HomeAssistant) -> None:
+    """An AC Infinity device type ac-infinity-ble doesn't know isn't offered."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=service_info(data=manufacturer_data(device_type=10)),
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "not_supported"
+
+
 async def test_bluetooth_discovery_adopts_legacy_entry(hass: HomeAssistant) -> None:
     legacy = _legacy_entry(hass)
     result = await hass.config_entries.flow.async_init(
@@ -141,10 +156,14 @@ async def test_user_picks_discovered_vent(
         info,  # listed twice by two proxies
         service_info("11:22:33:44:55:66", data=manufacturer_data()),  # already set up
         service_info("AA:BB:CC:DD:EE:FF"),  # not AC Infinity
+        # A device type ac-infinity-ble doesn't know.
+        service_info("BB:BB:BB:BB:BB:BB", data=manufacturer_data(device_type=10)),
     ]
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
+    with pytest.raises(vol.Invalid):
+        result["data_schema"]({CONF_ADDRESS: "BB:BB:BB:BB:BB:BB"})
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_ADDRESS: ADDRESS}

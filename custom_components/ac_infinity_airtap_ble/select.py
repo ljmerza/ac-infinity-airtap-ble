@@ -107,7 +107,7 @@ class ACInfinityDisplayBrightness(ACInfinityEntity, SelectEntity, RestoreEntity)
     @callback
     def _restore(self, option: str) -> None:
         if self._device.state.display_brightness is None:
-            self._device.state.display_brightness = BRIGHTNESS_LEVEL_TO_BYTE[int(option)]
+            self._device.update_state(display_brightness=BRIGHTNESS_LEVEL_TO_BYTE[int(option)])
 
     async def async_select_option(self, option: str) -> None:
         await self._device.set_display_brightness_level(int(option))
@@ -142,7 +142,7 @@ class ACInfinityTemperatureUnit(ACInfinityDisplayBrightness):
     @callback
     def _restore(self, option: str) -> None:
         if self._device.state.unit_celsius is None:
-            self._device.state.unit_celsius = option == UnitOfTemperature.CELSIUS
+            self._device.update_state(unit_celsius=option == UnitOfTemperature.CELSIUS)
 
     async def async_select_option(self, option: str) -> None:
         await self._device.set_temperature_unit(option == UnitOfTemperature.CELSIUS)

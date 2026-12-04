@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Any, Optional, cast
 
-from ac_infinity_ble import ACInfinityController, DeviceInfo
+from ac_infinity_ble import ACInfinityController, DeviceInfo, DeviceInformation, PortState
 from ac_infinity_ble.const import CallbackType, MANUFACTURER_ID
 from ac_infinity_ble.protocol import parse_manufacturer_data
 from ac_infinity_ble.util import get_short
@@ -62,11 +62,33 @@ READ_BACK_KEYS = (
 _LOGGER = logging.getLogger(ACInfinityController.__module__)
 
 
-@dataclass
+@dataclass(frozen=True)
 class DeviceInfoEx(DeviceInfo):
+    """The library's state plus what this integration reads and sets.
+
+    Frozen like ac_infinity_ble's DeviceInfo: change it with ACInfinityDevice.update_state.
+    """
+
     @staticmethod
     def create(device_info: DeviceInfo) -> DeviceInfoEx:
         return DeviceInfoEx(**device_info.__dict__)
+
+    def __post_init__(self) -> None:
+        # Config entries store dataclasses.asdict of this, so the library's nested
+        # dataclasses come back as dicts, and port numbers as strings after JSON.
+        if isinstance(self.device_information, dict):
+            object.__setattr__(
+                self, "device_information", DeviceInformation(**self.device_information)
+            )
+        object.__setattr__(
+            self,
+            "ports",
+            {
+                int(port_id): PortState(**port) if isinstance(port, dict) else port
+                for port_id, port in self.ports.items()
+            },
+        )
+        super().__post_init__()
 
     # Retained only so existing config entries (whose stored service_data may
     # include this key) still load; the AirTap booster fan has no auto config.
@@ -139,6 +161,10 @@ class ACInfinityDevice(ACInfinityController):
         self._commands_in_line = 0
         self._newest_command: dict[int, object] = {}
 
+    def update_state(self, **changes: Any) -> None:
+        """Change fields of the state, which is frozen, by replacing it."""
+        self._state = dataclasses.replace(self._state, **changes)
+
     def set_ble_device_and_advertisement_data(
         self,
         ble_device: BLEDevice,
@@ -147,22 +173,27 @@ class ACInfinityDevice(ACInfinityController):
     ) -> None:
         self._ble_device = ble_device
         self._advertisement_data = advertisement_data
-        info = parse_manufacturer_data(
-            advertisement_data.manufacturer_data[MANUFACTURER_ID]
-        )
-        # The speed is handled below: a 0 here must not flip a running vent to off.
-        self._state = dataclasses.replace(
-            self._state,
-            **{k: v for k, v in dataclasses.asdict(info).items() if v is not None and k != "fan"},
-        )
-        if not use_speed:
-            self._fire_callbacks(CallbackType.ADVERTISEMENT)
+        data = advertisement_data.manufacturer_data[MANUFACTURER_ID]
+        try:
+            info = parse_manufacturer_data(data)
+        except ValueError as err:
+            # ac-infinity-ble 1.0 rejects lengths and device types it doesn't know.
+            _LOGGER.debug("%s: Ignoring advertisement %s: %s", self.name, data.hex(), err)
             return
-        self._state.current_speed = info.fan
-        if info.fan and self._state.work_type in (WORK_TYPE_ON, WORK_TYPE_AUTO):
-            self._state.fan = info.fan
-            if self._state.work_type == WORK_TYPE_ON:
-                self._state.level_on = info.fan
+        # The speed is handled below: a 0 here must not flip a running vent to off. An
+        # advertisement carries no ports or device information, so those stay.
+        changes: dict[str, Any] = {}
+        for field in dataclasses.fields(info):
+            value = getattr(info, field.name)
+            if value is not None and field.name not in ("fan", "ports", "device_information"):
+                changes[field.name] = value
+        if use_speed and info.fan is not None:
+            changes["current_speed"] = info.fan
+            if info.fan and self._state.work_type in (WORK_TYPE_ON, WORK_TYPE_AUTO):
+                changes["fan"] = info.fan
+                if self._state.work_type == WORK_TYPE_ON:
+                    changes["level_on"] = info.fan
+        self.update_state(**changes)
         self._fire_callbacks(CallbackType.ADVERTISEMENT)
 
     def _notification_handler(
@@ -201,9 +232,11 @@ class ACInfinityDevice(ACInfinityController):
         state stays authoritative. Returns True if a status frame was seen.
         """
         if len(data) >= 16 and data[0] == 0x1E and data[1] == 0xFF:
-            self.state.tmp = get_short(data, 8) / 100
-            self.state.hum = get_short(data, 10) / 100
-            self.state.vpd = get_short(data, 12) / 100
+            self.update_state(
+                tmp=get_short(data, 8) / 100,
+                hum=get_short(data, 10) / 100,
+                vpd=get_short(data, 12) / 100,
+            )
             _LOGGER.debug(
                 "%s: Status frame tmp=%s hum=%s", self.name, self.state.tmp,
                 self.state.hum,
@@ -317,42 +350,52 @@ class ACInfinityDevice(ACInfinityController):
 
     def _apply_read_back(self, values: dict[int, bytes]) -> None:
         """Decode read-back keys into the state (hp5.parseSetting, parseTFP)."""
-        state = self._state
+        changes: dict[str, Any] = {}
         if len(v := values.get(0x10, b"")) >= 1:
-            state.work_type = v[0]
+            changes["work_type"] = v[0]
         if len(v := values.get(0x02, b"")) >= 5 and (tmp := get_short(v, 1)):
-            state.tmp = tmp / 100
+            changes["tmp"] = tmp / 100
         if len(v := values.get(0x03, b"")) >= 2:
-            state.current_speed = v[1] & 0x0F
+            changes["current_speed"] = v[1] & 0x0F
         if len(v := values.get(0x11, b"")) >= 1:
-            state.level_off = v[0]
+            changes["level_off"] = v[0]
         if len(v := values.get(0x12, b"")) >= 1:
-            state.level_on = v[0]
+            changes["level_on"] = v[0]
+        # The fan follows from the mode and speeds just read.
+        self.update_state(**changes)
+        state = self._state
+        changes = {}
         if state.work_type == WORK_TYPE_OFF:
-            state.fan = 0
+            changes["fan"] = 0
         elif state.work_type == WORK_TYPE_ON:
-            state.fan = state.level_on or state.current_speed
+            changes["fan"] = state.level_on or state.current_speed
         elif state.work_type == WORK_TYPE_AUTO:
-            state.fan = state.current_speed
+            changes["fan"] = state.current_speed
         if len(v := values.get(0x20, b"")) >= 1:
-            state.unit_celsius = bool(v[0] & 1)
+            changes["unit_celsius"] = bool(v[0] & 1)
         if len(v := values.get(0x21, b"")) >= 2:
-            state.display_brightness = v[0]
-            state.display_on = bool(v[1])
+            changes["display_brightness"] = v[0]
+            changes["display_on"] = bool(v[1])
         if len(v := values.get(0x22, b"")) >= 3:
-            state.transition_f, state.transition_c, state.transition_hum = v[0], v[1], v[2]
+            changes.update(transition_f=v[0], transition_c=v[1], transition_hum=v[2])
         if len(v := values.get(0x24, b"")) >= 3:
-            state.calibration_f = _signed(v[0])
-            state.calibration_c = _signed(v[1])
-            state.calibration_hum = v[2]
+            changes.update(
+                calibration_f=_signed(v[0]), calibration_c=_signed(v[1]), calibration_hum=v[2]
+            )
         # The first read after a power cycle has a high trigger of 0 until the vent has
         # loaded its stored triggers, so don't take those as the real values.
         if len(v := values.get(0x13, b"")) >= 7 and v[1]:
-            state.auto_high_on = bool(v[0] & AUTO_HIGH_TMP_BIT)
-            state.auto_low_on = bool(v[0] & AUTO_LOW_TMP_BIT)
-            state.auto_high_f, state.auto_high_c = v[1], v[2]
-            state.auto_low_f, state.auto_low_c = v[3], v[4]
-            state.auto_high_hum, state.auto_low_hum = v[5], v[6]
+            changes.update(
+                auto_high_on=bool(v[0] & AUTO_HIGH_TMP_BIT),
+                auto_low_on=bool(v[0] & AUTO_LOW_TMP_BIT),
+                auto_high_f=v[1],
+                auto_high_c=v[2],
+                auto_low_f=v[3],
+                auto_low_c=v[4],
+                auto_high_hum=v[5],
+                auto_low_hum=v[6],
+            )
+        self.update_state(**changes)
 
     async def _send_setting_now(self, payload: list[int]) -> None:
         """Write one setting. Call with the command lock held."""
@@ -382,9 +425,7 @@ class ACInfinityDevice(ACInfinityController):
         _LOGGER.debug("%s: Set speed to %s", self.name, speed)
         if not await self._send_setting([0x10, 1, 2, 0x12, 1, speed]):  # on + speed
             return
-        self._state.work_type = 2
-        self._state.level_on = speed
-        self._state.fan = speed
+        self.update_state(work_type=2, level_on=speed, fan=speed)
 
     async def turn_on(self, speed: Optional[int] = None) -> None:
         """Turn on (key 0x10 = 2), optionally at a given speed (key 0x12)."""
@@ -394,37 +435,36 @@ class ACInfinityDevice(ACInfinityController):
         _LOGGER.debug("%s: Turn on", self.name)
         if not await self._send_setting([0x10, 1, 2]):
             return
-        self._state.work_type = 2
+        self.update_state(work_type=2)
         if not self._state.fan:
-            self._state.fan = self._state.level_on or 10
+            self.update_state(fan=self._state.level_on or 10)
 
     async def turn_off(self) -> None:
         """Turn off (key 0x10 = 1) -- exactly what the app sends."""
         _LOGGER.debug("%s: Turn off", self.name)
         if not await self._send_setting([0x10, 1, 1]):
             return
-        self._state.work_type = 1
-        self._state.fan = 0
+        self.update_state(work_type=1, fan=0)
 
     async def set_auto_mode(self) -> None:
         """Hand control to the vent's own Auto mode (key 0x10 = 3)."""
         _LOGGER.debug("%s: Set Auto mode", self.name)
         if not await self._send_setting([0x10, 1, WORK_TYPE_AUTO]):
             return
-        self._state.work_type = WORK_TYPE_AUTO
+        self.update_state(work_type=WORK_TYPE_AUTO)
 
     async def set_off_speed(self, speed: int) -> None:
         """Set the speed the vent runs at in off mode (key 0x11)."""
         if speed not in range(OFF_SPEED_RANGE[0], OFF_SPEED_RANGE[1] + 1):
             raise ValueError("off speed must be between 0 and 10")
         _LOGGER.debug("%s: Set off speed %s", self.name, speed)
-        self._state.level_off = speed
+        self.update_state(level_off=speed)
         await self._send_setting([0x11, 1, speed])
 
     async def set_temperature_unit(self, celsius: bool) -> None:
         """Set the unit the vent displays (key 0x20)."""
         _LOGGER.debug("%s: Set unit %s", self.name, "C" if celsius else "F")
-        self._state.unit_celsius = celsius
+        self.update_state(unit_celsius=celsius)
         await self._send_setting([0x20, 1, 1 if celsius else 0])
 
     def _pair(
@@ -439,14 +479,14 @@ class ACInfinityDevice(ACInfinityController):
         """Set the temperature offset, in the vent's current unit (key 0x24)."""
         _LOGGER.debug("%s: Set calibration %s", self.name, value)
         f, c = self._pair(value, f_delta_to_c, c_delta_to_f)
-        self._state.calibration_f, self._state.calibration_c = f, c
+        self.update_state(calibration_f=f, calibration_c=c)
         await self._send_setting([0x24, 3, f & 0xFF, c & 0xFF, self._state.calibration_hum])
 
     async def set_transition(self, value: int) -> None:
         """Set the Auto ramp step, in the vent's current unit (key 0x22)."""
         _LOGGER.debug("%s: Set transition %s", self.name, value)
         f, c = self._pair(value, f_delta_to_c, c_delta_to_f)
-        self._state.transition_f, self._state.transition_c = f, c
+        self.update_state(transition_f=f, transition_c=c)
         await self._send_setting([0x22, 3, f, c, self._state.transition_hum])
 
     async def _write_auto(self) -> None:
@@ -485,26 +525,28 @@ class ACInfinityDevice(ACInfinityController):
         """Set the Auto high trigger, in the vent's current unit."""
         _LOGGER.debug("%s: Set Auto high %s", self.name, value)
         await self._ensure_auto_loaded()
-        self._state.auto_high_f, self._state.auto_high_c = self._pair(value, f_to_c, c_to_f)
+        f, c = self._pair(value, f_to_c, c_to_f)
+        self.update_state(auto_high_f=f, auto_high_c=c)
         await self._write_auto()
 
     async def set_auto_low(self, value: int) -> None:
         """Set the Auto low trigger, in the vent's current unit."""
         _LOGGER.debug("%s: Set Auto low %s", self.name, value)
         await self._ensure_auto_loaded()
-        self._state.auto_low_f, self._state.auto_low_c = self._pair(value, f_to_c, c_to_f)
+        f, c = self._pair(value, f_to_c, c_to_f)
+        self.update_state(auto_low_f=f, auto_low_c=c)
         await self._write_auto()
 
     async def set_auto_high_enabled(self, enabled: bool) -> None:
         _LOGGER.debug("%s: Set Auto high enabled %s", self.name, enabled)
         await self._ensure_auto_loaded()
-        self._state.auto_high_on = enabled
+        self.update_state(auto_high_on=enabled)
         await self._write_auto()
 
     async def set_auto_low_enabled(self, enabled: bool) -> None:
         _LOGGER.debug("%s: Set Auto low enabled %s", self.name, enabled)
         await self._ensure_auto_loaded()
-        self._state.auto_low_on = enabled
+        self.update_state(auto_low_on=enabled)
         await self._write_auto()
 
     async def _write_display(self) -> None:
@@ -522,7 +564,7 @@ class ACInfinityDevice(ACInfinityController):
     async def set_display(self, enabled: bool) -> None:
         """Turn the display on/off (key 0x21 byte[1]); preserves the brightness byte."""
         _LOGGER.debug("%s: Set display %s", self.name, "on" if enabled else "off")
-        self._state.display_on = enabled
+        self.update_state(display_on=enabled)
         await self._write_display()
 
     async def set_display_brightness_level(self, level: int) -> None:
@@ -530,8 +572,8 @@ class ACInfinityDevice(ACInfinityController):
         if level not in BRIGHTNESS_LEVEL_TO_BYTE:
             raise ValueError("brightness level must be 1-5")
         _LOGGER.debug("%s: Set display brightness level %s", self.name, level)
-        self._state.display_brightness = BRIGHTNESS_LEVEL_TO_BYTE[level]
-        self._state.display_on = True  # the app sends backlightSwitch=1 with brightness
+        # The app sends backlightSwitch=1 with brightness.
+        self.update_state(display_brightness=BRIGHTNESS_LEVEL_TO_BYTE[level], display_on=True)
         await self._write_display()
 
     @property
@@ -551,17 +593,17 @@ class ACInfinityDevice(ACInfinityController):
         return self._state.fan
 
     @property
-    def temperature(self) -> Optional[float]:  # type: ignore[override]  # None until reported
+    def temperature(self) -> Optional[float]:  # None until reported
         """Get the temperature of the device."""
         return self._state.tmp
 
     @property
-    def humidity(self) -> Optional[float]:  # type: ignore[override]  # None until reported
+    def humidity(self) -> Optional[float]:  # None until reported
         """Get the humidity of the device."""
         return self._state.hum
 
     @property
-    def vpd(self) -> Optional[float]:  # type: ignore[override]  # None until reported
+    def vpd(self) -> Optional[float]:  # None until reported
         """Get the vpd of the device."""
         return self._state.vpd
 
@@ -585,13 +627,12 @@ class ACInfinityDevice(ACInfinityController):
     ) -> None:
         """Seed the commanded state after a restart, since nothing polls the vent for it."""
         if auto:
-            self._state.work_type = WORK_TYPE_AUTO
-            self._state.fan = speed or 0
+            self.update_state(work_type=WORK_TYPE_AUTO, fan=speed or 0)
             return
-        self._state.work_type = WORK_TYPE_ON if is_on else WORK_TYPE_OFF
+        self.update_state(work_type=WORK_TYPE_ON if is_on else WORK_TYPE_OFF)
         if speed:
-            self._state.level_on = speed
-        self._state.fan = (speed or self._state.level_on or 10) if is_on else 0
+            self.update_state(level_on=speed)
+        self.update_state(fan=(speed or self._state.level_on or 10) if is_on else 0)
 
     def _resolve_characteristics(self, services: BleakGATTServiceCollection) -> bool:
         """Find the control characteristics, and log the vent's GATT table.
@@ -637,8 +678,11 @@ class ACInfinityDevice(ACInfinityController):
             self._disconnect_timer = None
         await super().stop()
 
-    async def update(self) -> None:
-        """Read the device once over GATT. Only the config flow uses this."""
+    async def update(self, port: int = 0) -> None:
+        """Read the device once over GATT. Only the config flow uses this.
+
+        The AirTap has one output, so port is only there to match ac-infinity-ble.
+        """
         try:
             await self._ensure_connected()
         except Exception as err:
@@ -649,9 +693,7 @@ class ACInfinityDevice(ACInfinityController):
             command = self._protocol.get_model_data(self.state.type, 0, self.sequence)
             if data := await self._send_command(command):
                 if len(data) >= 28:
-                    self.state.work_type = data[12]
-                    self.state.level_off = data[15]
-                    self.state.level_on = data[18]
+                    self.update_state(work_type=data[12], level_off=data[15], level_on=data[18])
                     self._fire_callbacks(CallbackType.UPDATE_RESPONSE)
                 elif self._parse_status_frame(data):
                     self._fire_callbacks(CallbackType.UPDATE_RESPONSE)
